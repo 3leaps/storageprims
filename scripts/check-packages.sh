@@ -8,9 +8,9 @@ PROJECT_ROOT="$(dirname "$SCRIPT_DIR")"
 VERSION_FILE="$PROJECT_ROOT/VERSION"
 
 version=$(tr -d '[:space:]' <"$VERSION_FILE")
-"$SCRIPT_DIR/release-crates.py" check
+python3 -I -B "$SCRIPT_DIR/release-crates.py" check
 mapfile_crates() {
-	while IFS= read -r crate; do crates+=("$crate"); done < <("$SCRIPT_DIR/release-crates.py" list)
+	while IFS= read -r crate; do crates+=("$crate"); done < <(python3 -I -B "$SCRIPT_DIR/release-crates.py" list)
 }
 crates=()
 mapfile_crates
@@ -53,7 +53,7 @@ fi
 for crate in "${crates[@]}"; do
 	archive="$package_dir/$crate-$version.crate"
 	manifest_path="$crate-$version/Cargo.toml"
-	python3 - "$archive" "$manifest_path" "$version" <<'PY'
+	python3 -I -B - "$archive" "$manifest_path" "$version" <<'PY'
 import sys
 import tarfile
 if sys.version_info < (3, 11):
@@ -74,7 +74,7 @@ check_dependencies(manifest)
 for target in manifest.get("target", {}).values():
     check_dependencies(target)
 PY
-	"$SCRIPT_DIR/crate-licenses.py" archive "$archive"
+	python3 -I -B "$SCRIPT_DIR/crate-licenses.py" archive "$archive"
 done
 
 printf '[ok] Verified package archives: %s\n' "${expected[*]}"

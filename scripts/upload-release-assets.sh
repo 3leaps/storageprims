@@ -27,12 +27,13 @@ id=''
 	exit 1
 }
 
-# Upload only assets the draft lacks; an existing name fails, nothing is
-# replaced.
+# Upload only assets the draft lacks (signed set minus base set); an existing
+# name fails, nothing is replaced.
+base_assets="$(release_base_assets)"
 while IFS= read -r asset; do
-	case "$asset" in
-	LICENSE-* | sbom-* | storageprims-ffi-*) continue ;;
-	esac
+	if grep -Fxq -- "$asset" <<<"$base_assets"; then
+		continue
+	fi
 	[[ "$asset" =~ ^[A-Za-z0-9._-]+$ && -f "$directory/$asset" && ! -L "$directory/$asset" ]] || {
 		echo "error: unsafe signed asset; draft may be partial" >&2
 		exit 1

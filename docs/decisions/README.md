@@ -14,6 +14,7 @@ records for storageprims.
 | ADR-0002 | Arch     | [Crate Structure and Library-First Adapter Boundaries](ADR-0002-crate-structure-and-library-first-adapter-boundaries.md)                     | Approved            | 2026-03-16 |
 | ADR-0003 | Arch     | [FFI Design for Metadata and Streaming Data Plane](ADR-0003-ffi-design-for-metadata-and-streaming-data-plane.md)                             | Approved            | 2026-03-16 |
 | ADR-0004 | Arch     | [Error Taxonomy and Cross-Provider Mapping](ADR-0004-error-taxonomy-and-cross-provider-mapping.md)                                           | Proposed            | 2026-03-16 |
+| ADR-0005 | Arch     | [Profile B Pure-Go Twin and S3 Transport Architecture](ADR-0005-profile-b-pure-go-twin-and-s3-transport.md)                                  | Proposed            | 2026-11-30 |
 | DDR-0003 | Design   | [List Pagination Semantics and Continuation-Token Contract](DDR-0003-list-pagination-semantics-and-continuation-token-contract.md)           | Approved            | 2026-03-16 |
 | DDR-0004 | Design   | [Optional Capability Model](DDR-0004-optional-capability-model.md)                                                                           | Accepted-as-amended | 2026-03-16 |
 | DDR-0008 | Design   | [Source-Guarded Read Contract](DDR-0008-source-guarded-read-contract.md)                                                                     | Accepted            | 2026-09-21 |
@@ -40,8 +41,8 @@ records for storageprims.
 | ------------------- | ---------------------------------------------------------------------------------------------------------- |
 | Providers           | S3 / S3-compatible and rooted local filesystem (Rust) implemented; GCS and Azure Blob planned              |
 | Rust workspace      | Core contracts, line/relay operations, S3 provider, and local filesystem provider implemented              |
-| FFI                 | C ABI implemented on Unix/POSIX (S3); Windows FFI and local FFI not exposed                                |
-| Bindings and CLI    | Go, TypeScript, and CLI planned                                                                            |
+| FFI                 | C ABI implemented on Unix/POSIX (S3) as a Rust-only extension; Windows FFI and local FFI not exposed       |
+| Bindings and CLI    | Profile B pure-Go twin (`CGO_ENABLED=0`), TypeScript (`napi-rs`), Python (`PyO3/maturin`), and CLI planned |
 | Optional operations | Conditional put, guarded read (S3), receipt/admitted relay hooks, and Rust delimiter listing implemented   |
 | Error detail        | Canonical classes and coarse FFI codes/messages implemented; structured FFI inspection context implemented |
 
@@ -81,15 +82,14 @@ Working planning companion:
    - Define FFI-facing error codes and binding mapping expectations
    - Decide what provider detail is preserved vs normalized away
 
-4. **ADR-0005: Dependency Governance for Provider SDKs**
-   - Evaluate provider SDK license posture and transitive weight
-   - Define approval thresholds for new dependencies
-   - Lock `cargo deny` and audit expectations
+4. **ADR-0005: Profile B Pure-Go Twin and S3 Transport Architecture**
+   - Adopt Profile B (`CGO_ENABLED=0` pure-Go twin + Rust workspace) and retire the planned Go `cgo` binding path
+   - Select pinned `aws-sdk-go-v2` (`service/s3`, `config`, `credentials`) with single-attempt (`max_attempts = 1`), MRAP-disabled, and API-isolation guardrails
+   - Lock TypeScript (`napi-rs`), Python (`PyO3/maturin`), and Unix/POSIX C ABI extension boundaries
 
-5. **ADR-0006: Language Bindings Distribution and Version Synchronization**
-   - Decide in-repo packaging model for Go and later TypeScript
-   - Decide version/tagging policy for Go submodules
-   - Decide local-development vs release artifact expectations
+5. **ADR-0006: TypeScript and Python Binding Packaging and Version Synchronization**
+   - Decide workspace layout and release artifact expectations for `bindings/typescript` and `bindings/python`
+   - Lock shared conformance grading before registry publication
 
 6. **ADR-0007: Artifact Groups and Binding Consumer Strategy**
    - Plan for static artifacts for Go and runtime packaging for TS/Python-class consumers

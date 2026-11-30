@@ -55,6 +55,7 @@ release_base_assets() {
 	printf '%s\n' \
 		"LICENSE-APACHE" \
 		"LICENSE-MIT" \
+		"NOTICE" \
 		"sbom-${version}.cdx.json"
 	local platform shared static
 	while read -r platform shared static; do
@@ -184,6 +185,7 @@ validate_ffi_archive() (
 	printf '%s\n' \
 		"LICENSE-APACHE" \
 		"LICENSE-MIT" \
+		"NOTICE" \
 		"$static" \
 		"$shared" \
 		"storageprims.h" |

@@ -1,0 +1,9 @@
+# Keep verbatim SPDX license and notice files byte-identical across platforms
+# (prevents Windows core.autocrlf=true from converting LF to CRLF and breaking
+# SHA-256 verification in scripts/license-check.py and crate-licenses.py).
+/LICENSE-APACHE text eol=lf
+/LICENSE-MIT text eol=lf
+/NOTICE text eol=lf
+crates/*/LICENSE-APACHE text eol=lf
+crates/*/LICENSE-MIT text eol=lf
+crates/*/NOTICE text eol=lf

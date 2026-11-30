@@ -104,7 +104,7 @@ while IFS= read -r -d '' file; do
 	cp "$file" "$destination/$name"
 done < <(find "$scratch/download" -mindepth 1 ! -type d -print0)
 
-for license in LICENSE-MIT LICENSE-APACHE; do
+for license in LICENSE-MIT LICENSE-APACHE NOTICE; do
 	git cat-file blob "$commit:$license" >"$scratch/$license" ||
 		die "$license is absent from the tagged commit"
 	cmp -s "$scratch/$license" "$destination/$license" ||

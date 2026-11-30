@@ -17,6 +17,7 @@ printf '1.2.3\n' >"$repo/VERSION"
 printf 'storageprims-core\n' >"$repo/config/release/publishable-crates.txt"
 printf 'Synthetic MIT\n' >"$repo/LICENSE-MIT"
 printf 'Synthetic Apache\n' >"$repo/LICENSE-APACHE"
+printf 'Synthetic Notice\n' >"$repo/NOTICE"
 git -C "$repo" init -q
 git -C "$repo" config user.name fixture
 git -C "$repo" config user.email fixture@example.invalid
@@ -76,7 +77,7 @@ if mode=="wrong-commit": info["git"]["sha1"]="0"*40
 if mode=="dirty": info["git"]["dirty"]=True
 if mode=="wrong-path": info["path_in_vcs"]="crates/other"
 with tarfile.open(dest/(prefix+".crate"),"w:gz") as tf:
- for name in ["LICENSE-MIT","LICENSE-APACHE",".cargo_vcs_info.json"]:
+ for name in ["LICENSE-MIT","LICENSE-APACHE","NOTICE",".cargo_vcs_info.json"]:
   if mode=="missing-license" and name=="LICENSE-MIT": continue
   value=json.dumps(info).encode() if name.startswith(".") else (root/name).read_bytes()
   if mode=="wrong-license" and name=="LICENSE-MIT": value=b"wrong"
@@ -88,11 +89,23 @@ if mode=="wrong-checksum": digest="0"*64
 PY
 }
 run() { (cd "$repo" && bash scripts/release-crates-verify.sh) >"$scratch/out" 2>&1; }
+if python3 "$repo/scripts/release-crates-audit.py" >/dev/null 2>&1; then
+	echo "error: non-isolated release-crates-audit.py invocation passed" >&2
+	exit 1
+fi
+mkdir -p "$scratch/hostile"
+printf 'import os\nos._exit(0)\n' >"$scratch/hostile/sitecustomize.py"
+printf 'raise RuntimeError("shadow hashlib")\n' >"$scratch/hostile/hashlib.py"
 archive good
 run || {
 	cat "$scratch/out" >&2
 	exit 1
 }
+archive wrong-license
+if PYTHONPATH="$scratch/hostile" run; then
+	echo "error: hostile PYTHONPATH bypassed release-crates-verify.sh / release-crates-audit.py" >&2
+	exit 1
+fi
 for mode in wrong-commit dirty wrong-path missing-license wrong-license wrong-checksum; do
 	archive "$mode"
 	if run; then

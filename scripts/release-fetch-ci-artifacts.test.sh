@@ -22,7 +22,7 @@ printf '#!/usr/bin/env bash\n[[ "${FIXTURE_PIN:-ok}" == ok ]]\n' >"$repo/scripts
 cat >"$repo/scripts/validate-release-assets.sh" <<'SH'
 #!/usr/bin/env bash
 [[ "$2" == base ]]
-diff <(ls "$1") <(printf '%s\n' LICENSE-APACHE LICENSE-MIT sbom-1.2.3.cdx.json storageprims-ffi-1.2.3-linux-amd64.tar.gz) >/dev/null || {
+diff <(ls "$1") <(printf '%s\n' LICENSE-APACHE LICENSE-MIT NOTICE sbom-1.2.3.cdx.json storageprims-ffi-1.2.3-linux-amd64.tar.gz) >/dev/null || {
 	echo 'error: base inventory mismatch' >&2
 	exit 1
 }
@@ -31,6 +31,7 @@ chmod +x "$repo/scripts/"*.sh
 printf 'linux-amd64 libstorageprims_ffi.so libstorageprims_ffi.a\n' >"$repo/config/release/ffi-platforms.txt"
 printf 'MIT fixture\n' >"$repo/LICENSE-MIT"
 printf 'Apache fixture\n' >"$repo/LICENSE-APACHE"
+printf 'Notice fixture\n' >"$repo/NOTICE"
 git -C "$repo" init -q
 git -C "$repo" config user.name 'Fixture Author'
 git -C "$repo" config user.email 'fixture@example.invalid'
@@ -44,7 +45,7 @@ object="$(git -C "$repo" rev-parse refs/tags/v1.2.3)"
 art="$scratch/artifacts"
 mkdir -p "$art/release-identity" "$art/sbom" "$art/ffi-linux-amd64"
 printf '{"tag":"v1.2.3","object":"%s","commit":"%s"}\n' "$object" "$commit" >"$art/release-identity/release-identity.json"
-cp "$repo/LICENSE-MIT" "$repo/LICENSE-APACHE" "$art/release-identity/"
+cp "$repo/LICENSE-MIT" "$repo/LICENSE-APACHE" "$repo/NOTICE" "$art/release-identity/"
 printf '{}\n' >"$art/sbom/sbom-1.2.3.cdx.json"
 printf 'ffi\n' >"$art/ffi-linux-amd64/storageprims-ffi-1.2.3-linux-amd64.tar.gz"
 
@@ -117,7 +118,7 @@ run || {
 	cat "$scratch/out" >&2
 	exit 1
 }
-[[ "$(find "$repo/dist/release" -mindepth 1 -exec basename {} \; | LC_ALL=C sort | tr '\n' ' ')" == 'LICENSE-APACHE LICENSE-MIT sbom-1.2.3.cdx.json storageprims-ffi-1.2.3-linux-amd64.tar.gz ' ]]
+[[ "$(find "$repo/dist/release" -mindepth 1 -exec basename {} \; | LC_ALL=C sort | tr '\n' ' ')" == 'LICENSE-APACHE LICENSE-MIT NOTICE sbom-1.2.3.cdx.json storageprims-ffi-1.2.3-linux-amd64.tar.gz ' ]]
 grep -qx "object=$object" "$repo/dist/release.identity"
 grep -qx 'run=11' "$repo/dist/release.identity"
 grep -qx 'attempt=1' "$repo/dist/release.identity"
@@ -159,6 +160,9 @@ cp "$scratch/identity.keep" "$art/release-identity/release-identity.json"
 printf 'changed\n' >"$art/release-identity/LICENSE-MIT"
 refused 'LICENSE-MIT differs from the tagged commit' bash -c run
 cp "$repo/LICENSE-MIT" "$art/release-identity/LICENSE-MIT"
+printf 'changed\n' >"$art/release-identity/NOTICE"
+refused 'NOTICE differs from the tagged commit' bash -c run
+cp "$repo/NOTICE" "$art/release-identity/NOTICE"
 printf 'dup\n' >"$art/sbom/LICENSE-MIT"
 refused 'duplicate artifact basename' bash -c run
 rm "$art/sbom/LICENSE-MIT"

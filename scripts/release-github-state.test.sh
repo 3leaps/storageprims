@@ -62,6 +62,7 @@ printf '{"tagName":"v0.1.0","targetCommitish":"%s","isDraft":%s,"assets":[' \
 printf '%s' \
   '{"name":"LICENSE-APACHE"},' \
   '{"name":"LICENSE-MIT"},' \
+  '{"name":"NOTICE"},' \
   '{"name":"sbom-0.1.0.cdx.json"}'
 while read -r platform shared static; do
   printf ',{"name":"storageprims-ffi-0.1.0-%s.tar.gz"}' "$platform"

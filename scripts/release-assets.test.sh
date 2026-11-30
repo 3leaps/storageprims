@@ -30,6 +30,7 @@ expect_fail() {
 
 printf 'license\n' >"$fixture/LICENSE-APACHE"
 printf 'license\n' >"$fixture/LICENSE-MIT"
+printf 'notice\n' >"$fixture/NOTICE"
 printf '{}\n' >"$fixture/sbom-${version}.cdx.json"
 
 make_archive() {
@@ -43,9 +44,10 @@ make_archive() {
 	printf 'header\n' >"$payload/storageprims.h"
 	printf 'license\n' >"$payload/LICENSE-MIT"
 	printf 'license\n' >"$payload/LICENSE-APACHE"
+	printf 'notice\n' >"$payload/NOTICE"
 	tar -czf "$fixture/storageprims-ffi-${version}-${platform}.tar.gz" \
 		-C "$payload" \
-		LICENSE-APACHE LICENSE-MIT "$static" \
+		LICENSE-APACHE LICENSE-MIT NOTICE "$static" \
 		"$shared" storageprims.h
 }
 
@@ -69,9 +71,10 @@ printf 'shared\n' >"$payload/libstorageprims_ffi.so"
 printf 'header\n' >"$payload/storageprims.h"
 printf 'license\n' >"$payload/LICENSE-MIT"
 printf 'license\n' >"$payload/LICENSE-APACHE"
+printf 'notice\n' >"$payload/NOTICE"
 tar -czf "$fixture/storageprims-ffi-${version}-linux-amd64.tar.gz" \
 	-C "$payload" \
-	LICENSE-APACHE LICENSE-MIT libstorageprims_ffi.a \
+	LICENSE-APACHE LICENSE-MIT NOTICE libstorageprims_ffi.a \
 	libstorageprims_ffi.so storageprims.h
 expect_fail "$SCRIPT_DIR/validate-release-assets.sh" "$fixture" base
 
@@ -87,6 +90,7 @@ with tarfile.open(archive, "w:gz") as output:
     for name in (
         "LICENSE-APACHE",
         "LICENSE-MIT",
+        "NOTICE",
         "libstorageprims_ffi.a",
         "libstorageprims_ffi.so",
         "storageprims.h",
