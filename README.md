@@ -32,22 +32,43 @@ Part of the **3leaps prims family**:
 
 ## Implementation Status
 
-| Surface                                                     | Status                        |
-| ----------------------------------------------------------- | ----------------------------- |
-| Rust core contracts and line-oriented operations            | Implemented                   |
-| AWS S3 and S3-compatible provider                           | Implemented                   |
-| Local filesystem provider (`storageprims-local`)            | Implemented (Rust)            |
-| Bounded single-object relay between providers               | Implemented (Rust)            |
-| List, head, get, range get, put, delete, and S3-native copy | Implemented                   |
-| Provider-enforced conditional put                           | Implemented                   |
-| Root-prefix containment for listing and object operations   | Implemented                   |
-| C ABI control JSON and descriptor/pipe streaming            | Implemented on Unix/POSIX     |
-| Portable Rust crates on Windows                             | Implemented and native-tested |
-| Windows C ABI                                               | Planned                       |
-| Go and TypeScript bindings                                  | Planned                       |
-| GCS, Azure Blob, and CLI crates                             | Planned                       |
-| Multipart upload                                            | Planned                       |
-| Rust delimiter/common-prefix listing (S3 and local)         | Implemented (Rust only)       |
+| Surface                                                         | Status                        |
+| --------------------------------------------------------------- | ----------------------------- |
+| Rust core contracts and line-oriented operations                | Implemented                   |
+| AWS S3 and S3-compatible provider                               | Implemented                   |
+| Local filesystem provider (`storageprims-local`)                | Implemented (Rust)            |
+| Bounded single-object relay between providers                   | Implemented (Rust)            |
+| List, head, get, range get, put, delete, and S3-native copy     | Implemented                   |
+| Provider-enforced conditional put                               | Implemented                   |
+| Root-prefix containment for listing and object operations       | Implemented                   |
+| C ABI control JSON and descriptor/pipe streaming                | Implemented on Unix/POSIX     |
+| Portable Rust crates on Windows                                 | Implemented and native-tested |
+| Windows C ABI                                                   | Planned                       |
+| Pure-Go twin (`github.com/3leaps/storageprims`, no `cgo`)       | Planned (Profile B)           |
+| TypeScript (`@3leaps/storageprims`) and Python (`storageprims`) | Planned                       |
+| GCS, Azure Blob, and CLI crates                                 | Planned                       |
+| Multipart upload                                                | Planned                       |
+| Rust delimiter/common-prefix listing (S3 and local)             | Implemented (Rust only)       |
+
+### Language Commitment (Profile B)
+
+`storageprims` follows **Profile B** of the
+[3leaps repository-classes standard](https://github.com/3leaps/crucible/blob/main/docs/standards/repository-classes.md)
+(`.fulmen/repo.yaml`, [ADR-0005](docs/decisions/ADR-0005-profile-b-pure-go-twin-and-s3-transport.md)).
+While `profile_status` is `bootstrapping`, the **Rust** workspace is the
+operating tree:
+
+- **Rust (`shipped`):** `storageprims-core`, `storageprims-local`,
+  `storageprims-s3`, and `storageprims-ops` on crates.io.
+- **Go (`planned`):** in-tree pure-Go twin (`CGO_ENABLED=0`) under root
+  `module github.com/3leaps/storageprims` (`storage/`, `local/`, `s3/`, `ops/`).
+- **TypeScript (`planned`):** reserved as `@3leaps/storageprims` on npm, bound to
+  the Rust tree via `napi-rs`.
+- **Python (`planned`):** intended distribution `storageprims` on PyPI, bound to
+  the Rust tree via `PyO3`/`maturin`.
+- **Unix/POSIX C ABI (`ffi/storageprims-ffi`):** retained as a `rust-only`
+  extension ([ADR-0003](docs/decisions/ADR-0003-ffi-design-for-metadata-and-streaming-data-plane.md))
+  for native non-Go consumers.
 
 ## Quick Start (Rust)
 
@@ -160,10 +181,10 @@ storageprims-ops = "0.2"
 To build from the signed tag instead:
 
 ```toml
-storageprims-core = { git = "https://github.com/3leaps/storageprims", tag = "v0.2.0" }
-storageprims-s3 = { git = "https://github.com/3leaps/storageprims", tag = "v0.2.0" }
-storageprims-local = { git = "https://github.com/3leaps/storageprims", tag = "v0.2.0" }
-storageprims-ops = { git = "https://github.com/3leaps/storageprims", tag = "v0.2.0" }
+storageprims-core = { git = "https://github.com/3leaps/storageprims", tag = "v0.2.1" }
+storageprims-s3 = { git = "https://github.com/3leaps/storageprims", tag = "v0.2.1" }
+storageprims-local = { git = "https://github.com/3leaps/storageprims", tag = "v0.2.1" }
+storageprims-ops = { git = "https://github.com/3leaps/storageprims", tag = "v0.2.1" }
 ```
 
 Each GitHub release includes SHA-256 and SHA-512 manifests, minisign
@@ -203,7 +224,7 @@ Licensed under either of:
 - Apache License, Version 2.0 ([LICENSE-APACHE](LICENSE-APACHE))
 - MIT License ([LICENSE-MIT](LICENSE-MIT))
 
-at your option.
+at your option. Project attribution and naming notices are in [NOTICE](NOTICE).
 
 ## Contributing
 

@@ -418,6 +418,7 @@ precommit: fmt lint ## Pre-commit checks (fast: fmt, clippy)
 	@echo "[ok] Pre-commit checks passed"
 
 dependency-scan: ## Run Goneat dependency policy and vulnerability checks
+	@./scripts/deps-check.sh
 	@./scripts/check-dependencies.sh
 
 prepush: fmt-check lint test deny dependency-scan version-check release-tooling-test ## Pre-push checks (thorough)
@@ -547,13 +548,14 @@ version-check: ## Validate version consistency across files
 # -----------------------------------------------------------------------------
 
 release-check: version-check ## Version consistency + package check (does not publish)
-	@./scripts/crate-licenses.py check
+	@python3 -I -B ./scripts/license-check.py
+	@python3 -I -B ./scripts/crate-licenses.py check
 	@echo "Packaging workspace crates (does not cargo publish)..."
 	@./scripts/check-packages.sh
 	@echo "[ok] Package check passed; cargo publish was not run"
 
 license-sync: ## Copy the root license texts into every publishable crate
-	@./scripts/crate-licenses.py sync
+	@python3 -I -B ./scripts/crate-licenses.py sync
 
 release-crates-list: ## Print the validated registry publication order
 	@./scripts/release-crates.py list
@@ -585,6 +587,8 @@ release-tooling-test: ## Run release guard, asset, cleanup, and hygiene tests
 	@./scripts/release-prepare-tag-message.test.sh
 	@./scripts/verify-pinned-tag.test.sh
 	@./scripts/release-crates.test.sh
+	@./scripts/deps-check.test.sh
+	@./scripts/license-check.test.sh
 	@./scripts/crate-licenses.test.sh
 	@./scripts/release-crates-verify.test.sh
 	@./scripts/release-crates-audit.test.sh

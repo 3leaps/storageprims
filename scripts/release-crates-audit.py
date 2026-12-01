@@ -1,13 +1,17 @@
 #!/usr/bin/env python3
 """Check downloaded registry archives against API checksums and tag provenance."""
 
+import sys
+
+if not sys.flags.isolated:
+    sys.exit("error: release-crates-audit.py must run under python3 -I -B")
+
 import hashlib
 import importlib.util
 import json
 import pathlib
 import re
 import subprocess
-import sys
 
 sys.dont_write_bytecode = True
 
@@ -29,6 +33,7 @@ def check_archive(path, crate, version, commit, expected):
         [
             sys.executable,
             "-I",
+            "-B",
             str(ROOT / "scripts/crate-licenses.py"),
             "archive",
             str(path),

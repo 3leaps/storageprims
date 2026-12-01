@@ -68,6 +68,7 @@ jobs:
             release-identity.json
             LICENSE-MIT
             LICENSE-APACHE
+            NOTICE
       - name: Verify package archives without publishing
         run: make release-check
   verify-signature:
@@ -163,9 +164,9 @@ jobs:
           cp "target/release/${{ matrix.static }}" "$package_dir/"
           cp "target/release/${{ matrix.shared }}" "$package_dir/"
           cp ffi/storageprims-ffi/storageprims.h "$package_dir/storageprims.h"
-          cp LICENSE-MIT LICENSE-APACHE "$package_dir/"
+          cp LICENSE-MIT LICENSE-APACHE NOTICE "$package_dir/"
           tar -czf "$archive" -C "$package_dir" \
-            LICENSE-APACHE LICENSE-MIT "${{ matrix.static }}" \
+            LICENSE-APACHE LICENSE-MIT NOTICE "${{ matrix.static }}" \
             "${{ matrix.shared }}" storageprims.h
           source scripts/release-common.sh
           # shellcheck disable=SC2031

@@ -16,7 +16,7 @@ python_bin="$(command -v python3)"
 	exit 1
 }
 STORAGEPRIMS_REQUIRE_TAG=1 "$SCRIPT_DIR/release-guard-tag-version.sh" >/dev/null
-"$python_bin" -I "$SCRIPT_DIR/release-crates.py" check
+"$python_bin" -I -B "$SCRIPT_DIR/release-crates.py" check
 version="$(cat VERSION)"
 commit="$(git rev-parse "refs/tags/$STORAGEPRIMS_RELEASE_TAG^{commit}")"
 scratch="$(mktemp -d)"
@@ -31,7 +31,7 @@ verify_crate() {
 	curl --disable --proto '=https' --proto-redir '=https' --tlsv1.2 --fail --silent --show-error --location --retry 3 \
 		-A "$RELEASE_VERIFY_USER_AGENT" \
 		"https://static.crates.io/crates/$crate/$crate-$version.crate" >"$scratch/$crate-$version.crate"
-	"$python_bin" -I "$SCRIPT_DIR/release-crates-audit.py" "$scratch/$crate-$version.crate" "$crate" "$version" "$commit" "$scratch/api.json"
+	"$python_bin" -I -B "$SCRIPT_DIR/release-crates-audit.py" "$scratch/$crate-$version.crate" "$crate" "$version" "$commit" "$scratch/api.json"
 	curl --disable --proto '=https' --tlsv1.2 --fail --silent --show-error --retry 3 \
 		-A "$RELEASE_VERIFY_USER_AGENT" \
 		"https://docs.rs/crate/$crate/$version/status.json" >"$scratch/docs.json"

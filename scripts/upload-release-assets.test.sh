@@ -14,7 +14,8 @@ cat >"$repo/scripts/release-common.sh" <<'SH'
 STORAGEPRIMS_REPOSITORY="3leaps/storageprims"
 release_repo_root() { git rev-parse --show-toplevel; }
 release_tag() { printf 'v1.2.3\n'; }
-release_signed_assets() { printf '%s\n' LICENSE-MIT storageprims-ffi-1.2.3-linux-amd64.tar.gz SHA256SUMS SHA256SUMS.minisig; }
+release_base_assets() { printf '%s\n' LICENSE-APACHE LICENSE-MIT NOTICE sbom-1.2.3.cdx.json storageprims-ffi-1.2.3-linux-amd64.tar.gz; }
+release_signed_assets() { release_base_assets; printf '%s\n' SHA256SUMS SHA256SUMS.minisig; }
 require_release_guard() { [[ "$1" == 1 ]]; }
 SH
 for stub in validate-release-assets.sh verify-checksums.sh verify-public-keys.sh verify-signatures.sh; do
@@ -55,7 +56,7 @@ case "$*" in
 esac
 SH
 chmod +x "$scratch/bin/gh"
-for name in LICENSE-MIT storageprims-ffi-1.2.3-linux-amd64.tar.gz SHA256SUMS SHA256SUMS.minisig; do
+for name in LICENSE-APACHE LICENSE-MIT NOTICE sbom-1.2.3.cdx.json storageprims-ffi-1.2.3-linux-amd64.tar.gz SHA256SUMS SHA256SUMS.minisig; do
 	printf '%s\n' "$name" >"$repo/dist/release/$name"
 done
 printf 'Fixture notes\n' >"$repo/dist/release/release-notes-v1.2.3.md"
