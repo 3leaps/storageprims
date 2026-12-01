@@ -117,11 +117,14 @@ following mandatory guardrails enforced in code and CI:
 1. **Public API isolation (no leaked SDK types).** No `github.com/aws/*` or
    `smithy-go` identifier may appear in any exported signature, struct field,
    or error value of `storage`, `local`, `s3`, or `ops`. `scripts/deps-check.sh`
-   enforces `CGO_ENABLED=0`, forbids `github.com/aws/*` imports outside `s3/`,
-   rejects exported `s3` functions, methods, types, fields, variables, and
-   error returns that expose or wrap `github.com/aws/*` or `smithy-go` types
-   or errors, and allow-lists only `golang.org/x/sys` (for OS confinement
-   syscalls in `internal/rooted` / `local/`) and `github.com/aws/*` (in `s3/`).
+   enforces `CGO_ENABLED=0`, forbids `github.com/aws/*` and `s3/` imports
+   outside `s3/`, forbids `reflect` and `unsafe` imports inside `s3/`, and
+   allow-lists only `golang.org/x/sys` (for OS confinement syscalls in
+   `internal/rooted` / `local/`) and `github.com/aws/*` (in `s3/`); when root
+   `go.mod` lands, `go/packages` + `go/types` exported-scope checks reject any
+   exported `storage`, `local`, `s3`, or `ops` symbol exposing `github.com/aws/*`
+   or `smithy-go` types, paired with behavioral tests verifying `StorageError`
+   values never wrap or format SDK error types.
 2. **Regional SigV4 only; MRAP disabled.** `s3/` constructs `s3.Client` with
    `DisableMultiRegionAccessPoints = true` and regional HMAC SigV4 only,
    matching `crates/storageprims-s3` (`DDR-0006`). Multi-region access point
