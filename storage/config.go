@@ -59,10 +59,19 @@ func CredentialInlineEnvMap(values map[string]string) CredentialSource {
 }
 
 func (c CredentialSource) Mode() CredentialSourceMode {
-	if c.mode == "" {
-		return CredModeDefaultChain
-	}
 	return c.mode
+}
+
+// IsValid reports whether c holds an explicitly configured CredentialSource
+// variant (never true for the zero value or probe-only CredModeNone).
+func (c CredentialSource) IsValid() bool {
+	switch c.mode {
+	case CredModeDefaultChain, CredModeProfile, CredModeCredentialsFile,
+		CredModeInlineStatic, CredModeEnv, CredModeInlineEnvMap:
+		return true
+	default:
+		return false
+	}
 }
 
 func (c CredentialSource) ProfileName() string       { return c.name }
@@ -71,7 +80,7 @@ func (c CredentialSource) EnvVariables() []string    { return slices.Clone(c.var
 func (c CredentialSource) Values() map[string]string { return maps.Clone(c.values) }
 
 func (c CredentialSource) Equal(other CredentialSource) bool {
-	if c.Mode() != other.Mode() || c.name != other.name || c.path != other.path {
+	if c.mode != other.mode || c.name != other.name || c.path != other.path {
 		return false
 	}
 	if !slices.Equal(c.variables, other.variables) {
@@ -81,7 +90,9 @@ func (c CredentialSource) Equal(other CredentialSource) bool {
 }
 
 func (c CredentialSource) String() string {
-	switch c.Mode() {
+	switch c.mode {
+	case "":
+		return "Unconfigured"
 	case CredModeDefaultChain:
 		return "DefaultChain"
 	case CredModeProfile:
@@ -104,22 +115,21 @@ func (c CredentialSource) GoString() string {
 }
 
 func (c CredentialSource) MarshalJSON() ([]byte, error) {
-	mode := c.Mode()
-	switch mode {
+	switch c.mode {
 	case CredModeDefaultChain:
 		return json.Marshal(struct {
 			Mode CredentialSourceMode `json:"mode"`
-		}{Mode: mode})
+		}{Mode: c.mode})
 	case CredModeProfile:
 		return json.Marshal(struct {
 			Mode CredentialSourceMode `json:"mode"`
 			Name string               `json:"name"`
-		}{Mode: mode, Name: c.name})
+		}{Mode: c.mode, Name: c.name})
 	case CredModeCredentialsFile:
 		return json.Marshal(struct {
 			Mode CredentialSourceMode `json:"mode"`
 			Path string               `json:"path"`
-		}{Mode: mode, Path: c.path})
+		}{Mode: c.mode, Path: c.path})
 	case CredModeEnv:
 		vars := c.variables
 		if vars == nil {
@@ -128,7 +138,7 @@ func (c CredentialSource) MarshalJSON() ([]byte, error) {
 		return json.Marshal(struct {
 			Mode      CredentialSourceMode `json:"mode"`
 			Variables []string             `json:"variables"`
-		}{Mode: mode, Variables: vars})
+		}{Mode: c.mode, Variables: vars})
 	case CredModeInlineStatic, CredModeInlineEnvMap:
 		vals := c.values
 		if vals == nil {
@@ -137,68 +147,67 @@ func (c CredentialSource) MarshalJSON() ([]byte, error) {
 		return json.Marshal(struct {
 			Mode   CredentialSourceMode `json:"mode"`
 			Values map[string]string    `json:"values"`
-		}{Mode: mode, Values: vals})
+		}{Mode: c.mode, Values: vals})
 	default:
-		return nil, fmt.Errorf("storage: unsupported credential source mode %q", mode)
+		return nil, fmt.Errorf("storage: invalid or unconfigured credential source mode %q", c.mode)
 	}
 }
 
 func (c *CredentialSource) UnmarshalJSON(data []byte) error {
-	var raw map[string]json.RawMessage
-	if err := json.Unmarshal(data, &raw); err != nil {
+	fields, err := decodeUniqueJSONObject(data)
+	if err != nil {
 		return err
 	}
-	modeRaw, ok := raw["mode"]
-	if !ok {
-		return fmt.Errorf("storage: credential source missing mode")
-	}
-	var mode CredentialSourceMode
-	if err := json.Unmarshal(modeRaw, &mode); err != nil {
+	modeStr, err := decodeRequiredString(fields, "mode")
+	if err != nil {
 		return err
 	}
+	mode := CredentialSourceMode(modeStr)
 	switch mode {
 	case CredModeDefaultChain:
 		*c = CredentialDefaultChain()
 	case CredModeProfile:
-		var s struct {
-			Name string `json:"name"`
-		}
-		if err := json.Unmarshal(data, &s); err != nil {
+		name, err := decodeRequiredString(fields, "name")
+		if err != nil {
 			return err
 		}
-		*c = CredentialProfile(s.Name)
+		*c = CredentialProfile(name)
 	case CredModeCredentialsFile:
-		var s struct {
-			Path string `json:"path"`
-		}
-		if err := json.Unmarshal(data, &s); err != nil {
+		path, err := decodeRequiredString(fields, "path")
+		if err != nil {
 			return err
 		}
-		*c = CredentialFile(s.Path)
+		*c = CredentialFile(path)
 	case CredModeEnv:
-		var s struct {
-			Variables []string `json:"variables"`
+		rawVars, ok := fields["variables"]
+		if !ok {
+			return fmt.Errorf("storage: credential source env missing required field \"variables\"")
 		}
-		if err := json.Unmarshal(data, &s); err != nil {
+		vars, err := decodeStringSliceNoNulls(rawVars, "variables")
+		if err != nil {
 			return err
 		}
-		*c = CredentialEnv(s.Variables)
+		*c = CredentialEnv(vars)
 	case CredModeInlineStatic:
-		var s struct {
-			Values map[string]string `json:"values"`
+		rawVals, ok := fields["values"]
+		if !ok {
+			return fmt.Errorf("storage: credential source inline_static missing required field \"values\"")
 		}
-		if err := json.Unmarshal(data, &s); err != nil {
+		vals, err := decodeStringMapNoNulls(rawVals, "values")
+		if err != nil {
 			return err
 		}
-		*c = CredentialInlineStatic(s.Values)
+		*c = CredentialInlineStatic(vals)
 	case CredModeInlineEnvMap:
-		var s struct {
-			Values map[string]string `json:"values"`
+		rawVals, ok := fields["values"]
+		if !ok {
+			return fmt.Errorf("storage: credential source inline_env_map missing required field \"values\"")
 		}
-		if err := json.Unmarshal(data, &s); err != nil {
+		vals, err := decodeStringMapNoNulls(rawVals, "values")
+		if err != nil {
 			return err
 		}
-		*c = CredentialInlineEnvMap(s.Values)
+		*c = CredentialInlineEnvMap(vals)
 	default:
 		return fmt.Errorf("storage: unknown credential source mode %q", mode)
 	}
@@ -215,6 +224,54 @@ type TargetConfig struct {
 	Endpoint       *string           `json:"endpoint"`
 	ForcePathStyle *bool             `json:"force_path_style"`
 	Extra          map[string]string `json:"extra,omitempty"`
+}
+
+func (t *TargetConfig) UnmarshalJSON(data []byte) error {
+	fields, err := decodeUniqueJSONObject(data)
+	if err != nil {
+		return err
+	}
+	authority, err := decodeOptionalStringPtr(fields, "authority")
+	if err != nil {
+		return err
+	}
+	container, err := decodeOptionalStringPtr(fields, "container")
+	if err != nil {
+		return err
+	}
+	rootPrefix, err := decodeOptionalStringPtr(fields, "root_prefix")
+	if err != nil {
+		return err
+	}
+	region, err := decodeOptionalStringPtr(fields, "region")
+	if err != nil {
+		return err
+	}
+	endpoint, err := decodeOptionalStringPtr(fields, "endpoint")
+	if err != nil {
+		return err
+	}
+	forcePathStyle, err := decodeOptionalBoolPtr(fields, "force_path_style")
+	if err != nil {
+		return err
+	}
+	var extra map[string]string
+	if rawExtra, ok := fields["extra"]; ok {
+		extra, err = decodeStringMapNoNulls(rawExtra, "extra")
+		if err != nil {
+			return err
+		}
+	}
+	*t = TargetConfig{
+		Authority:      authority,
+		Container:      container,
+		RootPrefix:     rootPrefix,
+		Region:         region,
+		Endpoint:       endpoint,
+		ForcePathStyle: forcePathStyle,
+		Extra:          extra,
+	}
+	return nil
 }
 
 func (t TargetConfig) String() string {
@@ -241,6 +298,61 @@ type ProviderConfig struct {
 	Provider    ProviderKind     `json:"provider"`
 	Target      TargetConfig     `json:"target"`
 	Credentials CredentialSource `json:"credentials"`
+}
+
+func (p ProviderConfig) MarshalJSON() ([]byte, error) {
+	if !p.Provider.IsValid() {
+		return nil, fmt.Errorf("storage: invalid provider kind %q", p.Provider)
+	}
+	if !p.Credentials.IsValid() {
+		return nil, fmt.Errorf("storage: invalid or unconfigured credentials %q", p.Credentials.Mode())
+	}
+	return json.Marshal(struct {
+		Provider    ProviderKind     `json:"provider"`
+		Target      TargetConfig     `json:"target"`
+		Credentials CredentialSource `json:"credentials"`
+	}{
+		Provider:    p.Provider,
+		Target:      p.Target,
+		Credentials: p.Credentials,
+	})
+}
+
+func (p *ProviderConfig) UnmarshalJSON(data []byte) error {
+	fields, err := decodeUniqueJSONObject(data)
+	if err != nil {
+		return err
+	}
+	rawProv, ok := fields["provider"]
+	if !ok || isJSONNull(rawProv) {
+		return fmt.Errorf("storage: provider config missing required field \"provider\"")
+	}
+	rawTarget, ok := fields["target"]
+	if !ok || isJSONNull(rawTarget) {
+		return fmt.Errorf("storage: provider config missing required field \"target\"")
+	}
+	rawCreds, ok := fields["credentials"]
+	if !ok || isJSONNull(rawCreds) {
+		return fmt.Errorf("storage: provider config missing required field \"credentials\"")
+	}
+	var prov ProviderKind
+	if err := prov.UnmarshalJSON(rawProv); err != nil {
+		return err
+	}
+	var target TargetConfig
+	if err := target.UnmarshalJSON(rawTarget); err != nil {
+		return err
+	}
+	var creds CredentialSource
+	if err := creds.UnmarshalJSON(rawCreds); err != nil {
+		return err
+	}
+	*p = ProviderConfig{
+		Provider:    prov,
+		Target:      target,
+		Credentials: creds,
+	}
+	return nil
 }
 
 func (p ProviderConfig) String() string {

@@ -20,6 +20,29 @@ const (
 
 func (p ProviderKind) String() string { return string(p) }
 
+// IsValid reports whether p is a canonical ProviderKind variant.
+func (p ProviderKind) IsValid() bool {
+	switch p {
+	case ProviderS3, ProviderGCS, ProviderAzureBlob, ProviderLocal:
+		return true
+	default:
+		return false
+	}
+}
+
+func (p *ProviderKind) UnmarshalJSON(data []byte) error {
+	s, err := decodeNonNullString(data, "provider")
+	if err != nil {
+		return err
+	}
+	cand := ProviderKind(s)
+	if !cand.IsValid() {
+		return fmt.Errorf("storage: unknown provider kind %q", s)
+	}
+	*p = cand
+	return nil
+}
+
 // StorageOperation identifies a canonical storage operation.
 type StorageOperation string
 
@@ -119,6 +142,29 @@ const (
 	LimitDeadline         InspectionLimitDimension = "deadline"
 	LimitEntries          InspectionLimitDimension = "entries"
 )
+
+func (d InspectionLimitDimension) IsValid() bool {
+	switch d {
+	case LimitPayloadBytes, LimitRequests, LimitOutputBytes, LimitPendingLineBytes,
+		LimitLineCount, LimitChunkSize, LimitProbeSize, LimitDeadline, LimitEntries:
+		return true
+	default:
+		return false
+	}
+}
+
+func (d *InspectionLimitDimension) UnmarshalJSON(data []byte) error {
+	s, err := decodeNonNullString(data, "dimension")
+	if err != nil {
+		return err
+	}
+	cand := InspectionLimitDimension(s)
+	if !cand.IsValid() {
+		return fmt.Errorf("storage: unknown inspection limit dimension %q", s)
+	}
+	*d = cand
+	return nil
+}
 
 // StorageError is the canonical, path- and credential-redacted error returned
 // by storageprims providers and operations.

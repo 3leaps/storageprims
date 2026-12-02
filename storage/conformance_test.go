@@ -3,6 +3,7 @@
 package storage_test
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -42,17 +43,32 @@ type coreConformanceDoc struct {
 	} `json:"validate_selector"`
 }
 
+type jsonWireCase struct {
+	ID            string  `json:"id"`
+	RawJSON       string  `json:"raw_json"`
+	OK            bool    `json:"ok"`
+	CanonicalJSON *string `json:"canonical_json"`
+}
+
+type wireAndConfigDoc struct {
+	SchemaVersion   int            `json:"schema_version"`
+	ProviderConfig  []jsonWireCase `json:"provider_config"`
+	PutOptions      []jsonWireCase `json:"put_options"`
+	PutPrecondition []jsonWireCase `json:"put_precondition"`
+}
+
 type coreResultLine struct {
-	ID        string  `json:"id"`
-	Status    string  `json:"status"`
-	Provider  *string `json:"provider,omitempty"`
-	Authority *string `json:"authority,omitempty"`
-	Container *string `json:"container,omitempty"`
-	Path      *string `json:"path,omitempty"`
-	Sanitized *string `json:"sanitized,omitempty"`
-	ErrKind   *string `json:"err_kind,omitempty"`
-	ErrCode   *string `json:"err_code,omitempty"`
-	ErrArg    *string `json:"err_arg,omitempty"`
+	ID            string  `json:"id"`
+	Status        string  `json:"status"`
+	Provider      *string `json:"provider,omitempty"`
+	Authority     *string `json:"authority,omitempty"`
+	Container     *string `json:"container,omitempty"`
+	Path          *string `json:"path,omitempty"`
+	Sanitized     *string `json:"sanitized,omitempty"`
+	ErrKind       *string `json:"err_kind,omitempty"`
+	ErrCode       *string `json:"err_code,omitempty"`
+	ErrArg        *string `json:"err_arg,omitempty"`
+	CanonicalJSON *string `json:"canonical_json,omitempty"`
 }
 
 func conformanceDir(t *testing.T) string {
@@ -63,8 +79,70 @@ func conformanceDir(t *testing.T) string {
 	return filepath.Join("..", "conformance")
 }
 
+func marshalNoHTMLEscape(v any) ([]byte, error) {
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(v); err != nil {
+		return nil, err
+	}
+	return bytes.TrimSuffix(buf.Bytes(), []byte("\n")), nil
+}
+
+func canonicalizeEncodedJSON(t *testing.T, encoded []byte) string {
+	t.Helper()
+	var generic any
+	dec := json.NewDecoder(bytes.NewReader(encoded))
+	dec.UseNumber()
+	if err := dec.Decode(&generic); err != nil {
+		t.Fatalf("re-parse encoded JSON %s: %v", encoded, err)
+	}
+	canon, err := marshalNoHTMLEscape(generic)
+	if err != nil {
+		t.Fatalf("canonicalize JSON: %v", err)
+	}
+	return string(canon)
+}
+
+func gradeWireCases[T any](t *testing.T, cases []jsonWireCase, emit func(coreResultLine)) {
+	t.Helper()
+	for _, tc := range cases {
+		var decoded T
+		err := json.Unmarshal([]byte(tc.RawJSON), &decoded)
+		if err == nil {
+			if !tc.OK {
+				t.Errorf("%s: expected JSON decode error for %s, got %+v", tc.ID, tc.RawJSON, decoded)
+				continue
+			}
+			encoded, mErr := marshalNoHTMLEscape(decoded)
+			if mErr != nil {
+				t.Fatalf("%s: marshal failed: %v", tc.ID, mErr)
+			}
+			canon := canonicalizeEncodedJSON(t, encoded)
+			if tc.CanonicalJSON != nil && canon != *tc.CanonicalJSON {
+				t.Errorf("%s: canonical JSON = %s, want %s", tc.ID, canon, *tc.CanonicalJSON)
+			}
+			emit(coreResultLine{
+				ID:            tc.ID,
+				Status:        "ok",
+				CanonicalJSON: &canon,
+			})
+		} else {
+			if tc.OK {
+				t.Errorf("%s: unexpected JSON decode error for %s: %v", tc.ID, tc.RawJSON, err)
+				continue
+			}
+			emit(coreResultLine{
+				ID:     tc.ID,
+				Status: "err",
+			})
+		}
+	}
+}
+
 func TestCoreConformanceVectors(t *testing.T) {
-	vecPath := filepath.Join(conformanceDir(t), "core", "v1", "uri-and-selectors.json")
+	dir := conformanceDir(t)
+	vecPath := filepath.Join(dir, "core", "v1", "uri-and-selectors.json")
 	raw, err := os.ReadFile(vecPath)
 	if err != nil {
 		t.Fatalf("read %s: %v", vecPath, err)
@@ -76,7 +154,7 @@ func TestCoreConformanceVectors(t *testing.T) {
 
 	var lines []string
 	emit := func(line coreResultLine) {
-		b, err := json.Marshal(line)
+		b, err := marshalNoHTMLEscape(line)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -175,6 +253,20 @@ func TestCoreConformanceVectors(t *testing.T) {
 			}
 		}
 	}
+
+	wirePath := filepath.Join(dir, "core", "v1", "wire-and-config.json")
+	wireRaw, err := os.ReadFile(wirePath)
+	if err != nil {
+		t.Fatalf("read %s: %v", wirePath, err)
+	}
+	var wireDoc wireAndConfigDoc
+	if err := json.Unmarshal(wireRaw, &wireDoc); err != nil {
+		t.Fatalf("parse %s: %v", wirePath, err)
+	}
+
+	gradeWireCases[storage.ProviderConfig](t, wireDoc.ProviderConfig, emit)
+	gradeWireCases[storage.PutOptions](t, wireDoc.PutOptions, emit)
+	gradeWireCases[storage.PutPrecondition](t, wireDoc.PutPrecondition, emit)
 
 	if outPath := os.Getenv("STORAGEPRIMS_CONFORMANCE_OUT"); outPath != "" {
 		if err := os.WriteFile(outPath, []byte(strings.Join(lines, "\n")+"\n"), 0o600); err != nil {

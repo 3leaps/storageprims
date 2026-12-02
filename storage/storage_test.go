@@ -331,3 +331,24 @@ func TestProviderCapabilityRefusalHelpers(t *testing.T) {
 		t.Fatal("expected guarded read refusal")
 	}
 }
+
+func TestZeroCredentialSourceAndMalformedWireRefusals(t *testing.T) {
+	var zeroCred storage.CredentialSource
+	if zeroCred.IsValid() || zeroCred.Mode() != "" || zeroCred.String() != "Unconfigured" {
+		t.Fatalf("zero CredentialSource looked configured: mode=%q valid=%v str=%q", zeroCred.Mode(), zeroCred.IsValid(), zeroCred.String())
+	}
+	if _, err := zeroCred.MarshalJSON(); err == nil {
+		t.Fatal("expected zero CredentialSource MarshalJSON to fail")
+	}
+
+	var discardedCfg storage.ProviderConfig
+	if err := discardedCfg.UnmarshalJSON([]byte(`{"provider":"local","target":{}}`)); err == nil {
+		t.Fatal("expected missing credentials to fail UnmarshalJSON")
+	}
+	if discardedCfg.Credentials.IsValid() || discardedCfg.Credentials.Mode() != "" {
+		t.Fatalf("discarded UnmarshalJSON left configured Credentials: %+v", discardedCfg.Credentials)
+	}
+	if _, err := discardedCfg.MarshalJSON(); err == nil {
+		t.Fatal("expected unconfigured ProviderConfig MarshalJSON to fail")
+	}
+}

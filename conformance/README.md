@@ -14,6 +14,10 @@ between Rust, Go, and the reference listing oracle (`scripts/listing_oracle.py`)
 
 - `core/v1/uri-and-selectors.json` — URI parsing (`s3://`, `gs://`, `azb://`, `file://`),
   endpoint userinfo sanitization, and guarded-read source selector validation.
+- `core/v1/wire-and-config.json` — Positive and negative JSON wire compatibility
+  vectors for `ProviderConfig`, `CredentialSource`, `TargetConfig`, `PutOptions`,
+  and `PutPrecondition` (enforcing required fields, non-null variant payloads,
+  and omitted-field defaults identically across Rust and Go).
 - `local/v1/scenarios.json` — Multi-step local provider scenarios covering
   capabilities, probe honesty, CRUD, byte ranges, native copy and self-copy,
   atomic `must_not_exist` conditional writes, `AdmittedPutProvider` / `PreparedPut`

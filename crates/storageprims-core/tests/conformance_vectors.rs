@@ -1,17 +1,35 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! Language-neutral core conformance vector grading (`conformance/core/v1/uri-and-selectors.json`).
+//! Language-neutral core conformance vector grading (`conformance/core/v1/`).
 
 use std::{fs, path::PathBuf};
 
-use serde::{Deserialize, Serialize};
-use storageprims_core::{sanitize_endpoint, SourceSelector, StorageError, StorageUri};
+use serde::{de::DeserializeOwned, Deserialize, Serialize};
+use storageprims_core::{
+    sanitize_endpoint, ProviderConfig, PutOptions, PutPrecondition, SourceSelector, StorageError,
+    StorageUri,
+};
 
 #[derive(Deserialize)]
 struct CoreConformanceDoc {
     parse_uri: Vec<ParseUriCase>,
     sanitize_endpoint: Vec<SanitizeEndpointCase>,
     validate_selector: Vec<ValidateSelectorCase>,
+}
+
+#[derive(Deserialize)]
+struct WireAndConfigDoc {
+    provider_config: Vec<JsonWireCase>,
+    put_options: Vec<JsonWireCase>,
+    put_precondition: Vec<JsonWireCase>,
+}
+
+#[derive(Deserialize)]
+struct JsonWireCase {
+    id: String,
+    raw_json: String,
+    ok: bool,
+    canonical_json: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -73,6 +91,8 @@ struct CoreResultLine {
     err_code: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     err_arg: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    canonical_json: Option<String>,
 }
 
 fn error_kind_str(err: &StorageError) -> &'static str {
@@ -143,6 +163,7 @@ fn core_conformance_vectors() {
                         err_kind: None,
                         err_code: None,
                         err_arg: None,
+                        canonical_json: None,
                     })
                     .unwrap(),
                 );
@@ -169,6 +190,7 @@ fn core_conformance_vectors() {
                         err_kind: Some(kind.clone()),
                         err_code: Some(code.clone()),
                         err_arg: None,
+                        canonical_json: None,
                     })
                     .unwrap(),
                 );
@@ -195,6 +217,7 @@ fn core_conformance_vectors() {
                 err_kind: None,
                 err_code: None,
                 err_arg: None,
+                canonical_json: None,
             })
             .unwrap(),
         );
@@ -225,6 +248,7 @@ fn core_conformance_vectors() {
                         err_kind: None,
                         err_code: None,
                         err_arg: None,
+                        canonical_json: None,
                     })
                     .unwrap(),
                 );
@@ -249,6 +273,7 @@ fn core_conformance_vectors() {
                         err_kind: Some(kind.clone()),
                         err_code: Some(code),
                         err_arg: arg.clone(),
+                        canonical_json: None,
                     })
                     .unwrap(),
                 );
@@ -258,6 +283,73 @@ fn core_conformance_vectors() {
             }
         }
     }
+
+    let wire_path = dir.join("core/v1/wire-and-config.json");
+    let wire_raw = fs::read_to_string(&wire_path)
+        .unwrap_or_else(|e| panic!("failed to read {}: {e}", wire_path.display()));
+    let wire_doc: WireAndConfigDoc = serde_json::from_str(&wire_raw).unwrap();
+
+    fn grade_wire<T: DeserializeOwned + Serialize + std::fmt::Debug>(
+        cases: Vec<JsonWireCase>,
+        lines: &mut Vec<String>,
+    ) {
+        for tc in cases {
+            match serde_json::from_str::<T>(&tc.raw_json) {
+                Ok(decoded) => {
+                    assert!(
+                        tc.ok,
+                        "{}: expected JSON decode error, got {decoded:?}",
+                        tc.id
+                    );
+                    let encoded = serde_json::to_string(&decoded).unwrap();
+                    let norm_val: serde_json::Value = serde_json::from_str(&encoded).unwrap();
+                    let canonical = serde_json::to_string(&norm_val).unwrap();
+                    if let Some(expected_canon) = &tc.canonical_json {
+                        assert_eq!(&canonical, expected_canon, "{}", tc.id);
+                    }
+                    lines.push(
+                        serde_json::to_string(&CoreResultLine {
+                            id: tc.id,
+                            status: "ok",
+                            provider: None,
+                            authority: None,
+                            container: None,
+                            path: None,
+                            sanitized: None,
+                            err_kind: None,
+                            err_code: None,
+                            err_arg: None,
+                            canonical_json: Some(canonical),
+                        })
+                        .unwrap(),
+                    );
+                }
+                Err(err) => {
+                    assert!(!tc.ok, "{}: unexpected JSON decode error {err}", tc.id);
+                    lines.push(
+                        serde_json::to_string(&CoreResultLine {
+                            id: tc.id,
+                            status: "err",
+                            provider: None,
+                            authority: None,
+                            container: None,
+                            path: None,
+                            sanitized: None,
+                            err_kind: None,
+                            err_code: None,
+                            err_arg: None,
+                            canonical_json: None,
+                        })
+                        .unwrap(),
+                    );
+                }
+            }
+        }
+    }
+
+    grade_wire::<ProviderConfig>(wire_doc.provider_config, &mut lines);
+    grade_wire::<PutOptions>(wire_doc.put_options, &mut lines);
+    grade_wire::<PutPrecondition>(wire_doc.put_precondition, &mut lines);
 
     if let Some(out_path) = std::env::var_os("STORAGEPRIMS_CONFORMANCE_OUT") {
         let mut body = lines.join("\n");

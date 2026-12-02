@@ -50,14 +50,14 @@ lands:
    temporary `bootstrap-in-crate-conformance` extension in `.fulmen/repo.yaml`.
    Shared language-neutral `conformance/` vectors (authored as data, never
    snapshotted from either implementation) land alongside the initial Go
-   `storage/` and `local/` slice and immediately grade the operating Rust tree
-   in CI before Go is marked operating. The repository flips to
-   `profile_status: locked` (with a release-notes entry, retiring
-   `bootstrap-in-crate-conformance`) only when both Rust and pure-Go `storage/`,
-   `local/`, `s3/`, and `ops/` pass `conformance/`, `make crosscheck`, the
-   five-target OS confinement matrix (`darwin/arm64`, `linux/amd64`,
-   `linux/arm64`, `windows/amd64`, `windows/arm64`), scripted HTTP
-   fault-injection tests, and LocalStack relay integration tests.
+   `storage/` and `local/` slice, retiring `bootstrap-in-crate-conformance` and
+   immediately grading the operating Rust tree in CI before Go is marked
+   operating. The repository flips to `profile_status: locked` (with a
+   release-notes entry) only when both Rust and pure-Go `storage/`, `local/`,
+   `s3/`, and `ops/` pass `conformance/`, `make crosscheck`, the five-target OS
+   confinement matrix (`darwin/arm64`, `linux/amd64`, `linux/arm64`,
+   `windows/amd64`, `windows/arm64`), scripted HTTP fault-injection tests, and
+   LocalStack relay integration tests.
 3. **Go `cgo` path retired; TypeScript and Python bound directly to Rust crates;
    Unix C ABI retained as a declared extension.**
    - **Go (`github.com/3leaps/storageprims/{storage,local,s3,ops}`):** Native

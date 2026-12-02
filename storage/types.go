@@ -22,6 +22,28 @@ const (
 	CapGuardedRead      Capability = "guarded_read"
 )
 
+func (c Capability) IsValid() bool {
+	switch c {
+	case CapDelimiterListing, CapMultipartUpload, CapCredentialProbe, CapConditionalPut, CapGuardedRead:
+		return true
+	default:
+		return false
+	}
+}
+
+func (c *Capability) UnmarshalJSON(data []byte) error {
+	s, err := decodeNonNullString(data, "capability")
+	if err != nil {
+		return err
+	}
+	cand := Capability(s)
+	if !cand.IsValid() {
+		return fmt.Errorf("storage: unknown capability %q", s)
+	}
+	*c = cand
+	return nil
+}
+
 // ListOptions configures a flat prefix listing page.
 type ListOptions struct {
 	Prefix            *string `json:"prefix"`
@@ -470,22 +492,27 @@ func (p PutPrecondition) MarshalJSON() ([]byte, error) {
 }
 
 func (p *PutPrecondition) UnmarshalJSON(data []byte) error {
-	var wire struct {
-		Mode  PutPreconditionMode `json:"mode"`
-		Token string              `json:"token"`
-	}
-	if err := json.Unmarshal(data, &wire); err != nil {
+	fields, err := decodeUniqueJSONObject(data)
+	if err != nil {
 		return err
 	}
-	switch wire.Mode {
-	case "", PreconditionModeNone:
+	modeStr, err := decodeRequiredString(fields, "mode")
+	if err != nil {
+		return err
+	}
+	switch PutPreconditionMode(modeStr) {
+	case PreconditionModeNone:
 		*p = PreconditionNone()
 	case PreconditionModeMustNotExist:
 		*p = PreconditionMustNotExist()
 	case PreconditionModeMatch:
-		*p = PreconditionMatch(wire.Token)
+		tok, err := decodeRequiredString(fields, "token")
+		if err != nil {
+			return err
+		}
+		*p = PreconditionMatch(tok)
 	default:
-		return fmt.Errorf("storage: unknown put precondition mode %q", wire.Mode)
+		return fmt.Errorf("storage: unknown put precondition mode %q", modeStr)
 	}
 	return nil
 }
@@ -501,7 +528,8 @@ type PutOptions struct {
 func (o PutOptions) Equal(other PutOptions) bool {
 	if !equalUint64Ptr(o.ContentLength, other.ContentLength) ||
 		!equalStrPtr(o.ContentType, other.ContentType) ||
-		o.Precondition != other.Precondition {
+		o.Precondition.Mode() != other.Precondition.Mode() ||
+		o.Precondition.Token() != other.Precondition.Token() {
 		return false
 	}
 	return maps.Equal(o.Metadata, other.Metadata)
@@ -540,22 +568,36 @@ func (o PutOptions) MarshalJSON() ([]byte, error) {
 }
 
 func (o *PutOptions) UnmarshalJSON(data []byte) error {
-	var wire struct {
-		ContentLength *uint64           `json:"content_length"`
-		ContentType   *string           `json:"content_type"`
-		Metadata      map[string]string `json:"metadata"`
-		Precondition  *PutPrecondition  `json:"precondition"`
-	}
-	if err := json.Unmarshal(data, &wire); err != nil {
+	fields, err := decodeUniqueJSONObject(data)
+	if err != nil {
 		return err
 	}
-	o.ContentLength = wire.ContentLength
-	o.ContentType = wire.ContentType
-	o.Metadata = wire.Metadata
-	if wire.Precondition != nil {
-		o.Precondition = *wire.Precondition
-	} else {
-		o.Precondition = PreconditionNone()
+	contentLength, err := decodeOptionalUint64Ptr(fields, "content_length")
+	if err != nil {
+		return err
+	}
+	contentType, err := decodeOptionalStringPtr(fields, "content_type")
+	if err != nil {
+		return err
+	}
+	var metadata map[string]string
+	if rawMeta, ok := fields["metadata"]; ok {
+		metadata, err = decodeStringMapNoNulls(rawMeta, "metadata")
+		if err != nil {
+			return err
+		}
+	}
+	precond := PreconditionNone()
+	if rawPre, ok := fields["precondition"]; ok {
+		if err := precond.UnmarshalJSON(rawPre); err != nil {
+			return err
+		}
+	}
+	*o = PutOptions{
+		ContentLength: contentLength,
+		ContentType:   contentType,
+		Metadata:      metadata,
+		Precondition:  precond,
 	}
 	return nil
 }
@@ -581,6 +623,19 @@ const (
 	CopyStrategyRelay  CopyStrategy = "relay"
 )
 
+func (s *CopyStrategy) UnmarshalJSON(data []byte) error {
+	raw, err := decodeNonNullString(data, "strategy")
+	if err != nil {
+		return err
+	}
+	cand := CopyStrategy(raw)
+	if cand != CopyStrategyNative && cand != CopyStrategyRelay {
+		return fmt.Errorf("storage: unknown copy strategy %q", raw)
+	}
+	*s = cand
+	return nil
+}
+
 // CopyResult reports the outcome of an object copy.
 type CopyResult struct {
 	Source          string       `json:"source"`
@@ -594,6 +649,26 @@ type CopyResult struct {
 // selector disclosure, serializing as `{"mode": "..."}` on the wire.
 type CredentialSourceKind struct {
 	Mode CredentialSourceMode `json:"mode"`
+}
+
+func (k *CredentialSourceKind) UnmarshalJSON(data []byte) error {
+	fields, err := decodeUniqueJSONObject(data)
+	if err != nil {
+		return err
+	}
+	modeStr, err := decodeRequiredString(fields, "mode")
+	if err != nil {
+		return err
+	}
+	cand := CredentialSourceMode(modeStr)
+	switch cand {
+	case CredModeDefaultChain, CredModeProfile, CredModeCredentialsFile,
+		CredModeInlineStatic, CredModeEnv, CredModeInlineEnvMap, CredModeNone:
+		k.Mode = cand
+		return nil
+	default:
+		return fmt.Errorf("storage: unknown credential source kind mode %q", modeStr)
+	}
 }
 
 func CredentialKindFromConfig(src CredentialSource) CredentialSourceKind {
@@ -610,6 +685,19 @@ type ProbeScope string
 const (
 	ProbeScopeConfiguredContainer ProbeScope = "configured_container"
 )
+
+func (s *ProbeScope) UnmarshalJSON(data []byte) error {
+	raw, err := decodeNonNullString(data, "scope")
+	if err != nil {
+		return err
+	}
+	cand := ProbeScope(raw)
+	if cand != ProbeScopeConfiguredContainer {
+		return fmt.Errorf("storage: unknown probe scope %q", raw)
+	}
+	*s = cand
+	return nil
+}
 
 // ProbeResult reports reachability of the configured container.
 // A successful probe does not establish per-object read/write authorization.

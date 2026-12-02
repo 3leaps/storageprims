@@ -566,44 +566,6 @@ type localPreparedPut struct {
 	syncFault      syncFault
 }
 
-type chunkReadResult struct {
-	data []byte
-	err  error
-}
-
-func readBodyChunkControlled(body io.Reader, control storage.OperationControl) ([]byte, storage.ExtensionErrorKind, bool, error) {
-	if kind, tripped := control.Check(); tripped {
-		return nil, kind, true, nil
-	}
-	waitDur := time.Until(control.Deadline())
-	if waitDur <= 0 {
-		return nil, storage.ExtErrDeadline, true, nil
-	}
-
-	ch := make(chan chunkReadResult, 1)
-	go func() {
-		buf := make([]byte, ioChunkBytes)
-		n, err := body.Read(buf)
-		var chunk []byte
-		if n > 0 {
-			chunk = buf[:n]
-		}
-		ch <- chunkReadResult{data: chunk, err: err}
-	}()
-
-	timer := time.NewTimer(waitDur)
-	defer timer.Stop()
-
-	select {
-	case <-control.Cancellation().Done():
-		return nil, storage.ExtErrCancelled, true, nil
-	case <-timer.C:
-		return nil, storage.ExtErrDeadline, true, nil
-	case res := <-ch:
-		return res.data, "", false, res.err
-	}
-}
-
 func (lp *localPreparedPut) Execute(body io.Reader, control storage.OperationControl) (storage.PutResult, *storage.PutFailure) {
 	if !lp.used.CompareAndSwap(false, true) {
 		op := storage.OpPut
@@ -654,17 +616,26 @@ func (lp *localPreparedPut) Execute(body io.Reader, control storage.OperationCon
 	}
 	defer staged.CleanupNow()
 
+	buf := make([]byte, ioChunkBytes)
 	var written uint64
 	for {
-		chunk, ctrlKind, tripped, readErr := readBodyChunkControlled(body, control)
-		if tripped {
+		if ctrlKind, tripped := control.Check(); tripped {
 			staged.CleanupNow()
 			return storage.PutResult{}, storage.NewPutFailure(
 				storage.CommitNotCommitted,
 				storage.NewExtensionError(ctrlKind, nil),
 			)
 		}
-		if len(chunk) > 0 {
+		n, readErr := body.Read(buf)
+		if ctrlKind, tripped := control.Check(); tripped {
+			staged.CleanupNow()
+			return storage.PutResult{}, storage.NewPutFailure(
+				storage.CommitNotCommitted,
+				storage.NewExtensionError(ctrlKind, nil),
+			)
+		}
+		if n > 0 {
+			chunk := buf[:n]
 			if written > math.MaxUint64-uint64(len(chunk)) {
 				staged.CleanupNow()
 				op := storage.OpPut

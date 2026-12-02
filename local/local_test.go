@@ -453,6 +453,174 @@ func TestReadResponseAdmittedPutAndSyncFaultCommitKnowledge(t *testing.T) {
 	if data, err := os.ReadFile(filepath.Join(fx, "cancel-after.bin")); err != nil || string(data) != "gamma" {
 		t.Fatalf("cancel-after.bin not preserved: (%q, %v)", data, err)
 	}
+	prov.setSyncFault(syncFaultNone)
+}
+
+type coordinatedReader struct {
+	entered   chan struct{}
+	release   chan struct{}
+	remaining []byte
+	mu        sync.Mutex
+	active    bool
+	calls     int
+}
+
+func (r *coordinatedReader) Read(p []byte) (int, error) {
+	r.mu.Lock()
+	if r.active {
+		r.mu.Unlock()
+		return 0, errors.New("concurrent Read detected on caller stream")
+	}
+	r.active = true
+	callIdx := r.calls
+	r.calls++
+	r.mu.Unlock()
+
+	if callIdx == 0 {
+		close(r.entered)
+		<-r.release
+	}
+
+	r.mu.Lock()
+	var n int
+	var err error
+	if len(r.remaining) == 0 {
+		err = io.EOF
+	} else {
+		n = copy(p, r.remaining)
+		r.remaining = r.remaining[n:]
+	}
+	r.active = false
+	r.mu.Unlock()
+	return n, err
+}
+
+func (r *coordinatedReader) isActive() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.active
+}
+
+func TestPreparedPutInFlightReadOwnershipOnCancelAndDeadline(t *testing.T) {
+	fx := t.TempDir()
+	prov, err := New(fx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = prov.Close() }()
+
+	eight := uint64(8)
+
+	// 1. Cancellation during an in-flight Read: Execute must wait for the
+	// cooperative Read to return (never orphaning a background Read on caller's
+	// stream), return CommitNotCommitted + ExtErrCancelled, leave caller stream
+	// idle/reusable, and leave zero target or temp residue.
+	cancelReader := &coordinatedReader{
+		entered:   make(chan struct{}),
+		release:   make(chan struct{}),
+		remaining: []byte("abcdefgh"),
+	}
+	prepCancel, extErr := prov.AdmitPut("cancel-inflight.bin", storage.PutOptions{ContentLength: &eight}, storage.WriteModeSinglePart)
+	if extErr != nil {
+		t.Fatal(extErr)
+	}
+	cancelLatch := storage.NewCancellation()
+	cancelDone := make(chan *storage.PutFailure, 1)
+	go func() {
+		_, fail := prepCancel.Execute(cancelReader, storage.NewOperationControl(time.Now().Add(5*time.Second), cancelLatch))
+		cancelDone <- fail
+	}()
+
+	select {
+	case <-cancelReader.entered:
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for Execute to enter Read")
+	}
+	cancelLatch.Cancel()
+	select {
+	case earlyFail := <-cancelDone:
+		t.Fatalf("Execute returned before in-flight Read completed (violating stream ownership): %v", earlyFail)
+	case <-time.After(25 * time.Millisecond):
+	}
+	close(cancelReader.release)
+
+	var cancelFail *storage.PutFailure
+	select {
+	case cancelFail = <-cancelDone:
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for Execute after releasing Read")
+	}
+	if cancelReader.isActive() {
+		t.Fatal("reader remained active after Execute returned")
+	}
+	if cancelFail == nil || cancelFail.Commit() != storage.CommitNotCommitted || cancelFail.Err().Kind() != storage.ExtErrCancelled {
+		t.Fatalf("expected CommitNotCommitted + ExtErrCancelled, got %v", cancelFail)
+	}
+	rest, rErr := io.ReadAll(cancelReader)
+	if rErr != nil || string(rest) != "" {
+		t.Fatalf("caller reuse of reader after Execute failed: (%q, %v)", rest, rErr)
+	}
+	if _, err := os.Stat(filepath.Join(fx, "cancel-inflight.bin")); !os.IsNotExist(err) {
+		t.Fatal("cancel-inflight.bin should not exist")
+	}
+
+	// 2. Deadline expiry during an in-flight Read: Execute waits for the
+	// cooperative Read to return, classifies ExtErrDeadline + CommitNotCommitted,
+	// restores exclusive stream ownership, and leaves zero residue.
+	deadlineReader := &coordinatedReader{
+		entered:   make(chan struct{}),
+		release:   make(chan struct{}),
+		remaining: []byte("12345678"),
+	}
+	prepDeadline, extErr := prov.AdmitPut("deadline-inflight.bin", storage.PutOptions{ContentLength: &eight}, storage.WriteModeSinglePart)
+	if extErr != nil {
+		t.Fatal(extErr)
+	}
+	deadlineAt := time.Now().Add(30 * time.Millisecond)
+	deadlineDone := make(chan *storage.PutFailure, 1)
+	go func() {
+		_, fail := prepDeadline.Execute(deadlineReader, storage.NewOperationControl(deadlineAt, storage.NewCancellation()))
+		deadlineDone <- fail
+	}()
+
+	select {
+	case <-deadlineReader.entered:
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for deadline Execute to enter Read")
+	}
+	time.Sleep(time.Until(deadlineAt) + 15*time.Millisecond)
+	select {
+	case earlyFail := <-deadlineDone:
+		t.Fatalf("Execute returned on deadline while Read was still blocked: %v", earlyFail)
+	default:
+	}
+	close(deadlineReader.release)
+
+	var deadlineFail *storage.PutFailure
+	select {
+	case deadlineFail = <-deadlineDone:
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for deadline Execute after releasing Read")
+	}
+	if deadlineReader.isActive() {
+		t.Fatal("deadline reader remained active after Execute returned")
+	}
+	if deadlineFail == nil || deadlineFail.Commit() != storage.CommitNotCommitted || deadlineFail.Err().Kind() != storage.ExtErrDeadline {
+		t.Fatalf("expected CommitNotCommitted + ExtErrDeadline, got %v", deadlineFail)
+	}
+	if _, err := os.Stat(filepath.Join(fx, "deadline-inflight.bin")); !os.IsNotExist(err) {
+		t.Fatal("deadline-inflight.bin should not exist")
+	}
+
+	entries, err := os.ReadDir(fx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, ent := range entries {
+		if strings.HasPrefix(ent.Name(), ".storageprims-tmp") {
+			t.Fatalf("unexpected temp residue after in-flight aborts: %s", ent.Name())
+		}
+	}
 }
 
 func TestListingOrderReservedExclusionDelimiterBudgetAndRandomOracle(t *testing.T) {
