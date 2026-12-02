@@ -13,7 +13,7 @@
 .NOTPARALLEL: release
 
 .PHONY: all help bootstrap bootstrap-foundation bootstrap-rust-tools bootstrap-force
-.PHONY: tools check test test-integration-s3 test-integration-ops test-integration-ffi fmt fmt-check lint build clean version
+.PHONY: tools check test test-rust test-go crosscheck api-scan test-integration-s3 test-integration-ops test-integration-ffi fmt fmt-check lint build clean version
 .PHONY: precommit prepush deny audit dependency-scan msrv
 .PHONY: build-release build-ffi cbindgen pr-final
 .PHONY: install uninstall install-test
@@ -56,8 +56,10 @@ SFETCH = $(shell [ -x "$(BIN_DIR)/sfetch" ] && echo "$(BIN_DIR)/sfetch" || comma
 GONEAT = $(shell command -v goneat 2>/dev/null)
 CARGO_NEXTEST = $(shell command -v cargo-nextest 2>/dev/null)
 
-# Rust toolchain (assumed installed - rustup is developer responsibility)
+# Rust and Go toolchains (developer prerequisites)
 CARGO = cargo
+GO ?= go
+GOENV := GOENV=off GOWORK=off GOFLAGS="" CGO_ENABLED=0
 
 # MSRV (Minimum Supported Rust Version)
 MSRV = 1.94.1
@@ -309,13 +311,25 @@ tools: ## Verify external tools are available
 # Quality Gates
 # -----------------------------------------------------------------------------
 
-check: fmt-check lint test deny ## Run all quality checks
+check: fmt-check lint test crosscheck deny ## Run all quality checks
 	@echo "[ok] All quality checks passed"
 
-test: ## Run locked test suite
-	@echo "Running tests..."
-	$(CARGO) test --workspace --locked
+test: test-rust test-go ## Run locked Rust and Go test suites
 	@echo "[ok] Tests passed"
+
+test-rust: ## Run locked Rust workspace tests
+	@echo "Running Rust tests..."
+	$(CARGO) test --workspace --locked
+
+test-go: ## Run pure-Go tests (CGO_ENABLED=0)
+	@echo "Running pure-Go tests..."
+	$(GOENV) $(GO) test -mod=readonly -count=1 ./...
+
+crosscheck: ## Verify Rust, Go, and listing-oracle conformance agreement
+	@./scripts/crosscheck.sh
+
+api-scan: ## Verify exported Go and Rust API isolation
+	@./scripts/api-scan.sh
 
 test-integration-s3: ## Run S3 LocalStack integration tests
 	@echo "Running S3 integration tests against LocalStack..."
@@ -344,9 +358,10 @@ test-integration-ffi: ## Run FFI LocalStack integration tests
 	$(CARGO) test -p storageprims-ffi --features integration --test integration_ffi -- --nocapture
 	@echo "[ok] FFI integration tests passed"
 
-fmt: ## Format code (cargo fmt + goneat format)
-	@echo "Formatting Rust..."
+fmt: ## Format code (cargo fmt + gofmt + goneat format)
+	@echo "Formatting Rust and Go..."
 	$(CARGO) fmt --all
+	gofmt -w storage local internal
 	@if command -v goneat >/dev/null 2>&1; then \
 		echo "Formatting markdown, YAML, JSON..."; \
 		goneat format --quiet; \
@@ -356,8 +371,9 @@ fmt: ## Format code (cargo fmt + goneat format)
 	@echo "[ok] Formatting complete"
 
 fmt-check: ## Check formatting without modifying
-	@echo "Checking Rust formatting..."
+	@echo "Checking Rust and Go formatting..."
 	$(CARGO) fmt --all -- --check
+	@out="$$(gofmt -l storage local internal)"; if [ -n "$$out" ]; then echo "gofmt: $$out"; exit 1; fi
 	@if command -v goneat >/dev/null 2>&1; then \
 		echo "Checking markdown, YAML, JSON formatting (goneat assess format)..."; \
 		if goneat assess --categories format --check --fail-on $(GONEAT_FORMAT_FAIL_ON) --ci-summary --log-level warn --output /dev/null; then \
@@ -371,12 +387,14 @@ fmt-check: ## Check formatting without modifying
 	fi
 	@echo "[ok] Formatting check passed"
 
-lint: ## Run linting (cargo clippy + goneat lint)
-	@echo "Linting Rust..."
+lint: ## Run linting (cargo clippy + go vet + api-scan + goneat lint)
+	@echo "Linting Rust and Go..."
 	$(CARGO) clippy --workspace --all-targets --all-features --locked -- -D warnings
+	$(GOENV) $(GO) vet ./...
+	@./scripts/api-scan.sh
 	@if command -v goneat >/dev/null 2>&1; then \
-		echo "Linting YAML, shell, workflows..."; \
-		goneat assess --categories lint --fail-on medium --ci-summary --log-level warn --output /dev/null; \
+		echo "Linting Go, YAML, shell, workflows..."; \
+		goneat assess --categories lint --package-mode --fail-on medium --ci-summary --log-level warn --output /dev/null; \
 	else \
 		echo "[!!] goneat not found — skipping non-Rust linting (run 'make bootstrap')"; \
 	fi
@@ -421,7 +439,7 @@ dependency-scan: ## Run Goneat dependency policy and vulnerability checks
 	@./scripts/deps-check.sh
 	@./scripts/check-dependencies.sh
 
-prepush: fmt-check lint test deny dependency-scan version-check release-tooling-test ## Pre-push checks (thorough)
+prepush: fmt-check lint test crosscheck deny dependency-scan version-check release-tooling-test ## Pre-push checks (thorough)
 	@echo "[ok] Pre-push checks passed"
 
 pr-final: fmt cbindgen prepush test-integration-s3 test-integration-ops test-integration-ffi ## Final PR gate before push/PR update
@@ -588,6 +606,7 @@ release-tooling-test: ## Run release guard, asset, cleanup, and hygiene tests
 	@./scripts/verify-pinned-tag.test.sh
 	@./scripts/release-crates.test.sh
 	@./scripts/deps-check.test.sh
+	@./scripts/api-scan.test.sh
 	@./scripts/license-check.test.sh
 	@./scripts/crate-licenses.test.sh
 	@./scripts/release-crates-verify.test.sh

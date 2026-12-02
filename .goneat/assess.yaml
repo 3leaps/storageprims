@@ -1,28 +1,7 @@
 # goneat assess configuration for storageprims
-# Rust project with FFI bindings
-#
-# goneat lint can run Rust clippy when Rust toolchain/clippy are available.
-# We still keep strict Rust gates in Makefile (cargo fmt --check and
-# cargo clippy --workspace --all-targets -- -D warnings) for parity
-# with repository quality expectations.
-#
-# Requires goneat v0.6.0+ and Rust toolchain >= 1.94.1 (see rust-toolchain.toml).
+# Rust checks (cargo fmt, clippy, deny) run explicitly in Makefile and CI;
+# goneat assess handles Go (golangci-lint), YAML, shell, GitHub Actions, and Makefile linting.
 version: 1
-rust:
-  fmt:
-    enabled: true
-    fix: true
-  clippy:
-    enabled: true
-    deny_warnings: true
-  deny:
-    enabled: true
-    checks: [licenses, advisories, bans, sources]
-  paths:
-    - "crates/**/*.rs"
-    - "ffi/**/*.rs"
-  ignore:
-    - "**/target/**"
 lint:
   # YAML linting (CI workflows, configs)
   # .yamlfmt formats at indent 2; .yamllint enforces the same two-space policy.

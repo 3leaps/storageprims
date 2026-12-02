@@ -1,0 +1,390 @@
+{
+  "schema_version": 1,
+  "suite": "local/v1/scenarios",
+  "key_validation": [
+    {
+      "id": "key-ok-simple",
+      "key": "records/0001.ndjson",
+      "ok": true
+    },
+    {
+      "id": "key-ok-dotfile",
+      "key": ".gitignore",
+      "ok": true
+    },
+    {
+      "id": "key-ok-non-reserved-prefix",
+      "key": "nested/.storageprims-other",
+      "ok": true
+    },
+    {
+      "id": "key-ok-exact-1024-utf8",
+      "repeat_str": "\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9/",
+      "repeat_count": 48,
+      "suffix": "\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9",
+      "ok": true
+    },
+    {
+      "id": "key-err-1025-utf8",
+      "repeat_str": "\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9/",
+      "repeat_count": 48,
+      "suffix": "\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9a",
+      "ok": false
+    },
+    {
+      "id": "key-err-empty",
+      "key": "",
+      "ok": false
+    },
+    {
+      "id": "key-err-leading-slash",
+      "key": "/records/a",
+      "ok": false
+    },
+    {
+      "id": "key-err-trailing-slash",
+      "key": "records/a/",
+      "ok": false
+    },
+    {
+      "id": "key-err-double-slash",
+      "key": "records//a",
+      "ok": false
+    },
+    {
+      "id": "key-err-dot",
+      "key": ".",
+      "ok": false
+    },
+    {
+      "id": "key-err-dotdot",
+      "key": "records/../a",
+      "ok": false
+    },
+    {
+      "id": "key-err-reserved-exact",
+      "key": ".storageprims-tmp",
+      "ok": false
+    },
+    {
+      "id": "key-err-reserved-upper",
+      "key": ".STORAGEPRIMS-TMP-99",
+      "ok": false
+    },
+    {
+      "id": "key-err-reserved-long-s",
+      "key": ".\u017ftorageprims-tmp-1",
+      "ok": false
+    },
+    {
+      "id": "key-err-reserved-dotted-i",
+      "key": ".storagepr\u0130ms-tmp-1",
+      "ok": false
+    },
+    {
+      "id": "key-err-reserved-trailing-dots",
+      "key": ".storageprims-tmp...",
+      "ok": false
+    },
+    {
+      "id": "key-err-reserved-nested",
+      "key": "dir/.Storageprims-Tmp-42/item.bin",
+      "ok": false
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "crud-ranges-copy-and-delete",
+      "steps": [
+        {
+          "op": "check_surface"
+        },
+        {
+          "op": "put",
+          "key": "nested/dir/object.bin",
+          "body_utf8": "0123456789abcdef",
+          "content_length": 16,
+          "precondition": "none",
+          "expect_size": 16
+        },
+        {
+          "op": "head",
+          "key": "nested/dir/object.bin",
+          "expect_size": 16
+        },
+        {
+          "op": "get",
+          "key": "nested/dir/object.bin",
+          "expect_body_utf8": "0123456789abcdef"
+        },
+        {
+          "op": "get_range",
+          "key": "nested/dir/object.bin",
+          "offset": 4,
+          "length": 6,
+          "expect_body_utf8": "456789"
+        },
+        {
+          "op": "get_range",
+          "key": "nested/dir/object.bin",
+          "offset": 12,
+          "length": 100,
+          "expect_body_utf8": "cdef"
+        },
+        {
+          "op": "get_range",
+          "key": "nested/dir/object.bin",
+          "offset": 0,
+          "length": 0,
+          "expect_err_kind": "invalid_argument",
+          "expect_err_arg": "length"
+        },
+        {
+          "op": "get_range",
+          "key": "nested/dir/object.bin",
+          "offset": 16,
+          "length": 1,
+          "expect_err_kind": "invalid_argument",
+          "expect_err_arg": "offset"
+        },
+        {
+          "op": "copy",
+          "source": "nested/dir/object.bin",
+          "destination": "copied/out.bin",
+          "expect_bytes": 16
+        },
+        {
+          "op": "copy",
+          "source": "copied/out.bin",
+          "destination": "copied/out.bin",
+          "expect_bytes": 16
+        },
+        {
+          "op": "get",
+          "key": "copied/out.bin",
+          "expect_body_utf8": "0123456789abcdef"
+        },
+        {
+          "op": "delete",
+          "key": "copied/out.bin"
+        },
+        {
+          "op": "delete",
+          "key": "copied/out.bin"
+        },
+        {
+          "op": "delete",
+          "key": "absent-branch/absent.bin"
+        },
+        {
+          "op": "head",
+          "key": "copied/out.bin",
+          "expect_err_kind": "not_found"
+        }
+      ]
+    },
+    {
+      "id": "conditional-and-admitted-writes-and-read-responses",
+      "steps": [
+        {
+          "op": "put",
+          "key": "cas/seg-0001.ndjson",
+          "body_utf8": "first-winner",
+          "content_length": 12,
+          "precondition": "must_not_exist",
+          "expect_size": 12
+        },
+        {
+          "op": "put",
+          "key": "cas/seg-0001.ndjson",
+          "body_utf8": "second-loser",
+          "content_length": 12,
+          "precondition": "must_not_exist",
+          "expect_err_kind": "conflict",
+          "expect_conflict_kind": "already_exists"
+        },
+        {
+          "op": "get",
+          "key": "cas/seg-0001.ndjson",
+          "expect_body_utf8": "first-winner"
+        },
+        {
+          "op": "admit_reject",
+          "key": "cas/meta.bin",
+          "content_length": 4,
+          "content_type": "text/plain",
+          "precondition": "none",
+          "expect_ext_kind": "unsupported_metadata"
+        },
+        {
+          "op": "admit_reject",
+          "key": "cas/match.bin",
+          "content_length": 4,
+          "precondition": "match",
+          "match_token": "\"v1\"",
+          "expect_ext_kind": "unsupported_predicate"
+        },
+        {
+          "op": "admit_reject",
+          "key": "cas/nolen.bin",
+          "precondition": "none",
+          "expect_ext_kind": "length_required"
+        },
+        {
+          "op": "admit_execute",
+          "key": "cas/admitted.bin",
+          "body_utf8": "coherent-payload",
+          "content_length": 16,
+          "precondition": "must_not_exist",
+          "expect_size": 16
+        },
+        {
+          "op": "admit_execute",
+          "key": "cas/admitted.bin",
+          "body_utf8": "duplicate-loser!",
+          "content_length": 16,
+          "precondition": "must_not_exist",
+          "expect_commit": "not_committed",
+          "expect_ext_kind": "provider",
+          "expect_cause_kind": "conflict",
+          "expect_conflict_kind": "already_exists"
+        },
+        {
+          "op": "admit_execute",
+          "key": "cas/short.bin",
+          "body_utf8": "abc",
+          "content_length": 5,
+          "precondition": "none",
+          "expect_commit": "not_committed",
+          "expect_ext_kind": "invalid_request",
+          "expect_cause_kind": "invalid_argument"
+        },
+        {
+          "op": "admit_execute",
+          "key": "cas/precancelled.bin",
+          "body_utf8": "abc",
+          "content_length": 3,
+          "precondition": "none",
+          "pre_cancelled": true,
+          "expect_commit": "not_started",
+          "expect_ext_kind": "cancelled"
+        },
+        {
+          "op": "read_response",
+          "key": "cas/admitted.bin",
+          "expect_body_utf8": "coherent-payload",
+          "expect_size": 16,
+          "expect_enforcement": "unguarded"
+        }
+      ]
+    },
+    {
+      "id": "lexical-flat-and-slash-delimited-listing",
+      "plant_dirs": [
+        "a",
+        "empty",
+        "Reports",
+        ".storageprims-tmp-dir"
+      ],
+      "plant_files": {
+        "a-b": "1",
+        "a.txt": "22",
+        "a/b": "333",
+        "a/z": "4444",
+        "a0": "55555",
+        "Reports/q1.txt": "q1",
+        ".storageprims-tmp-stale": "hidden-1",
+        ".STORAGEPRIMS-TMP-UPPER": "hidden-2",
+        ".storageprims-tmp-dir/inside": "hidden-3"
+      },
+      "steps": [
+        {
+          "op": "list_all",
+          "prefix": null,
+          "max_keys": 2,
+          "expect_keys": [
+            "Reports/q1.txt",
+            "a-b",
+            "a.txt",
+            "a/b",
+            "a/z",
+            "a0"
+          ]
+        },
+        {
+          "op": "list_all",
+          "prefix": "a",
+          "max_keys": 1,
+          "expect_keys": [
+            "a-b",
+            "a.txt",
+            "a/b",
+            "a/z",
+            "a0"
+          ]
+        },
+        {
+          "op": "list_all",
+          "prefix": "a/",
+          "max_keys": 1,
+          "expect_keys": [
+            "a/b",
+            "a/z"
+          ]
+        },
+        {
+          "op": "list_all",
+          "prefix": "reports/",
+          "max_keys": 10,
+          "expect_keys": []
+        },
+        {
+          "op": "list_all",
+          "prefix": "Reports/",
+          "max_keys": 10,
+          "expect_keys": [
+            "Reports/q1.txt"
+          ]
+        },
+        {
+          "op": "list_delimited_all",
+          "prefix": null,
+          "delimiter": "/",
+          "max_keys": 2,
+          "expect_objects": [
+            "a-b",
+            "a.txt",
+            "a0"
+          ],
+          "expect_prefixes": [
+            "Reports/",
+            "a/",
+            "empty/"
+          ]
+        },
+        {
+          "op": "list_delimited_all",
+          "prefix": "reports/",
+          "delimiter": "/",
+          "max_keys": 10,
+          "expect_objects": [],
+          "expect_prefixes": []
+        },
+        {
+          "op": "list_delimited_err",
+          "prefix": null,
+          "delimiter": "-",
+          "expect_err_kind": "invalid_argument",
+          "expect_err_arg": "delimiter"
+        },
+        {
+          "op": "list_err",
+          "prefix": null,
+          "max_keys": 1001,
+          "expect_err_kind": "invalid_argument",
+          "expect_err_arg": "max_keys"
+        }
+      ]
+    }
+  ]
+}

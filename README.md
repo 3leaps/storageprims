@@ -32,23 +32,23 @@ Part of the **3leaps prims family**:
 
 ## Implementation Status
 
-| Surface                                                         | Status                        |
-| --------------------------------------------------------------- | ----------------------------- |
-| Rust core contracts and line-oriented operations                | Implemented                   |
-| AWS S3 and S3-compatible provider                               | Implemented                   |
-| Local filesystem provider (`storageprims-local`)                | Implemented (Rust)            |
-| Bounded single-object relay between providers                   | Implemented (Rust)            |
-| List, head, get, range get, put, delete, and S3-native copy     | Implemented                   |
-| Provider-enforced conditional put                               | Implemented                   |
-| Root-prefix containment for listing and object operations       | Implemented                   |
-| C ABI control JSON and descriptor/pipe streaming                | Implemented on Unix/POSIX     |
-| Portable Rust crates on Windows                                 | Implemented and native-tested |
-| Windows C ABI                                                   | Planned                       |
-| Pure-Go twin (`github.com/3leaps/storageprims`, no `cgo`)       | Planned (Profile B)           |
-| TypeScript (`@3leaps/storageprims`) and Python (`storageprims`) | Planned                       |
-| GCS, Azure Blob, and CLI crates                                 | Planned                       |
-| Multipart upload                                                | Planned                       |
-| Rust delimiter/common-prefix listing (S3 and local)             | Implemented (Rust only)       |
+| Surface                                                         | Status                                       |
+| --------------------------------------------------------------- | -------------------------------------------- |
+| Core contracts (`storageprims-core`, Go `storage/`)             | Implemented (Rust and Go)                    |
+| AWS S3 and S3-compatible provider                               | Implemented (Rust; Go planned)               |
+| Local filesystem provider (`storageprims-local`, Go `local/`)   | Implemented (Rust and Go)                    |
+| Bounded single-object relay between providers                   | Implemented (Rust; Go planned)               |
+| List, head, get, range get, put, delete, and S3-native copy     | Implemented                                  |
+| Provider-enforced conditional put                               | Implemented                                  |
+| Root-prefix containment for listing and object operations       | Implemented                                  |
+| C ABI control JSON and descriptor/pipe streaming                | Implemented on Unix/POSIX                    |
+| Portable Rust crates and pure-Go packages on Windows            | Implemented and native-tested                |
+| Windows C ABI                                                   | Planned                                      |
+| Pure-Go twin (`github.com/3leaps/storageprims`, no `cgo`)       | Bootstrapping (`storage/`, `local/` in tree) |
+| TypeScript (`@3leaps/storageprims`) and Python (`storageprims`) | Planned                                      |
+| GCS, Azure Blob, and CLI crates                                 | Planned                                      |
+| Multipart upload                                                | Planned                                      |
+| Delimiter/common-prefix listing (S3 and local)                  | Implemented (Rust S3/local and Go local)     |
 
 ### Language Commitment (Profile B)
 
@@ -56,12 +56,14 @@ Part of the **3leaps prims family**:
 [3leaps repository-classes standard](https://github.com/3leaps/crucible/blob/main/docs/standards/repository-classes.md)
 (`.fulmen/repo.yaml`, [ADR-0005](docs/decisions/ADR-0005-profile-b-pure-go-twin-and-s3-transport.md)).
 While `profile_status` is `bootstrapping`, the **Rust** workspace is the
-operating tree:
+operating tree, graded alongside the in-tree Go packages against `conformance/`
+and `make crosscheck`:
 
 - **Rust (`shipped`):** `storageprims-core`, `storageprims-local`,
   `storageprims-s3`, and `storageprims-ops` on crates.io.
 - **Go (`planned`):** in-tree pure-Go twin (`CGO_ENABLED=0`) under root
-  `module github.com/3leaps/storageprims` (`storage/`, `local/`, `s3/`, `ops/`).
+  `module github.com/3leaps/storageprims` (`storage/` and `local/` implemented;
+  `s3/` and `ops/` planned before `profile_status` locks).
 - **TypeScript (`planned`):** reserved as `@3leaps/storageprims` on npm, bound to
   the Rust tree via `napi-rs`.
 - **Python (`planned`):** intended distribution `storageprims` on PyPI, bound to
@@ -124,11 +126,15 @@ for the proposed configuration and credential-safety model.
 storageprims uses a layered workspace architecture:
 
 ```
-crates/storageprims-core     Core traits, optional capabilities, errors, URIs
+crates/storageprims-core     Rust core traits, optional capabilities, errors, URIs
         │
-        ├── storageprims-s3      AWS S3 and S3-compatible provider
-        ├── storageprims-local   Rooted local filesystem provider
-        └── storageprims-ops     Cross-provider relay and line operations
+        ├── storageprims-s3      AWS S3 and S3-compatible provider (Rust)
+        ├── storageprims-local   Rooted local filesystem provider (Rust)
+        └── storageprims-ops     Cross-provider relay and line operations (Rust)
+storage/                     Pure-Go core contracts, errors, URIs, operation control
+        │
+        └── local/               Rooted local filesystem provider (pure Go, CGO_ENABLED=0)
+conformance/                 Shared language-neutral conformance vectors
 ffi/storageprims-ffi          Unix/POSIX C ABI and runtime (S3)
 ```
 

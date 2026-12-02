@@ -1,8 +1,9 @@
 # storageprims CI
 #
 # Required checks: fast, platforms, integration-s3, publish-check.
-# The native matrix covers portable crates on all five desktop/server platforms
-# and the POSIX FFI crate on Unix. `platforms` is its stable required aggregate.
+# The native matrix covers portable Rust crates and pure-Go packages
+# (CGO_ENABLED=0) on all five desktop/server platforms and the POSIX FFI crate
+# on Unix. `platforms` is its stable required aggregate.
 name: CI
 on:
   push:
@@ -12,17 +13,20 @@ permissions:
   contents: read
 env:
   CARGO_TERM_COLOR: always
+  GO_VERSION: "1.26.10"
 jobs:
   fast:
     name: fast
     runs-on: ubuntu-24.04
     container:
-      image: ghcr.io/fulmenhq/goneat-tools-runner-glibc@sha256:fe525f286458a7491958f8f3b916ef1b9befb05fa2dae2e37b0c08eb84860bae
+      image: ghcr.io/fulmenhq/goneat-tools-runner-glibc@sha256:8c6324556e0e8c951b0ad2225f1cb87fad13445b6dcbc83717ace41c6959608e
       options: --user 1001:1001
     env:
       HOME: /github/home
       RUSTUP_HOME: /github/home/.rustup
       CARGO_HOME: /github/home/.cargo
+      GOPATH: /github/home/go
+      PYTHONUTF8: "1"
     defaults:
       run:
         shell: bash
@@ -41,24 +45,41 @@ jobs:
           set -euo pipefail
           test "$(id -u):$(id -g)" = "1001:1001"
           rustc --version | grep '^rustc 1\.94\.1 '
-          goneat version | grep '^Module: v0\.6\.1$'
+          go version | grep '^go version go1\.26\.'
+          goneat version | grep '^Module: v0\.6\.8$'
           for tool in goneat yamlfmt yamllint actionlint cargo-deny; do
             command -v "${tool}"
           done
+      - name: Verify Go module graph
+        run: |
+          set -euo pipefail
+          GOENV=off GOWORK=off GOFLAGS="" CGO_ENABLED=0 go mod download
+          GOENV=off GOWORK=off GOFLAGS="" CGO_ENABLED=0 go mod verify
       - name: Format
         run: |
+          set -euo pipefail
           cargo fmt --all -- --check
+          test -z "$(gofmt -l storage local internal)"
           goneat format --check --quiet
       - name: YAML and workflow lint
         run: |
           yamllint -c .yamllint .github/workflows .goneat
           actionlint .github/workflows/*.yml
-      - name: Lint
+      - name: Lint and API boundaries
         run: |
+          set -euo pipefail
           cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
-          goneat assess --categories lint --fail-on medium --ci-summary --log-level warn --output /dev/null
-      - name: Test
-        run: cargo test --workspace --locked
+          GOENV=off GOWORK=off GOFLAGS="" CGO_ENABLED=0 go vet ./...
+          ./scripts/deps-check.sh
+          ./scripts/api-scan.sh
+          goneat assess --categories lint --package-mode --fail-on medium \
+            --ci-summary --log-level warn --output /dev/null
+      - name: Test and cross-language conformance
+        run: |
+          set -euo pipefail
+          cargo test --workspace --locked
+          GOENV=off GOWORK=off GOFLAGS="" CGO_ENABLED=0 go test -mod=readonly -count=1 ./...
+          ./scripts/crosscheck.sh
       - name: Version consistency
         run: make version-check
       - name: Dependency policy
@@ -93,6 +114,11 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
+      - name: Install Go
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16  # v6
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: false
       - name: Install Rust 1.94.1
         uses: dtolnay/rust-toolchain@6c977a6ca4077a0ceb28ffbe03f59d46e9ac8772  # v1
         with:
@@ -103,12 +129,30 @@ jobs:
           set -euo pipefail
           host=$(rustc -vV | awk '/^host:/{print $2}')
           test "$host" = "${{ matrix.target }}"
-      - name: Clippy
-        run: cargo clippy ${{ matrix.cargo_scope }} --all-targets --all-features --locked -- -D warnings
-      - name: Test
-        run: cargo test ${{ matrix.cargo_scope }} --locked
+          go version
+      - name: Verify Go module graph
+        run: |
+          set -euo pipefail
+          GOENV=off GOWORK=off GOFLAGS="" CGO_ENABLED=0 go mod download
+          GOENV=off GOWORK=off GOFLAGS="" CGO_ENABLED=0 go mod verify
+      - name: Clippy and Go vet
+        run: |
+          set -euo pipefail
+          cargo clippy ${{ matrix.cargo_scope }} --all-targets --all-features --locked -- -D warnings
+          GOENV=off GOWORK=off GOFLAGS="" CGO_ENABLED=0 go vet ./...
+      - name: Test and cross-language conformance
+        env:
+          PYTHONUTF8: "1"
+        run: |
+          set -euo pipefail
+          cargo test ${{ matrix.cargo_scope }} --locked
+          GOENV=off GOWORK=off GOFLAGS="" CGO_ENABLED=0 go test -mod=readonly -count=1 ./...
+          ./scripts/crosscheck.sh
       - name: Build release
-        run: cargo build ${{ matrix.cargo_scope }} --release --locked
+        run: |
+          set -euo pipefail
+          cargo build ${{ matrix.cargo_scope }} --release --locked
+          GOENV=off GOWORK=off GOFLAGS="" CGO_ENABLED=0 go build -mod=readonly ./...
   platforms:
     name: platforms
     if: always()
@@ -183,6 +227,8 @@ jobs:
       HOME: /github/home
       RUSTUP_HOME: /github/home/.rustup
       CARGO_HOME: /github/home/.cargo
+      GOPATH: /github/home/go
+      PYTHONUTF8: "1"
     defaults:
       run:
         shell: bash
@@ -200,11 +246,17 @@ jobs:
           set -euo pipefail
           test "$(id -u):$(id -g)" = "1001:1001"
           rustc --version | grep '^rustc 1\.94\.1 '
+          go version | grep '^go version go1\.26\.'
           rg --version | grep '^ripgrep 15\.1\.0 '
           python3 -I -c 'import sys; assert sys.version_info >= (3, 11)'
-          for tool in jq cargo rg yq gpg gpg-agent make git curl minisign; do
+          for tool in jq cargo go rg yq gpg gpg-agent make git curl minisign; do
             command -v "$tool"
           done
+      - name: Verify Go module graph
+        run: |
+          set -euo pipefail
+          GOENV=off GOWORK=off GOFLAGS="" CGO_ENABLED=0 go mod download
+          GOENV=off GOWORK=off GOFLAGS="" CGO_ENABLED=0 go mod verify
       - name: Install checksum-pinned Decernor for release tests
         run: |
           tool_dir="$(mktemp -d "$RUNNER_TEMP/decernor.XXXXXX")"
