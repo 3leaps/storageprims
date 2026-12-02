@@ -351,4 +351,76 @@ func TestZeroCredentialSourceAndMalformedWireRefusals(t *testing.T) {
 	if _, err := discardedCfg.MarshalJSON(); err == nil {
 		t.Fatal("expected unconfigured ProviderConfig MarshalJSON to fail")
 	}
+
+	const marker = "INERT-CRED-MARKER-88421"
+	for label, run := range map[string]func() error{
+		"cfg_string_credentials": func() error {
+			var v storage.ProviderConfig
+			return json.Unmarshal([]byte(`{"provider":"s3","target":{},"credentials":"`+marker+`"}`), &v)
+		},
+		"cfg_string_values_map": func() error {
+			var v storage.ProviderConfig
+			return json.Unmarshal([]byte(`{"provider":"s3","target":{},"credentials":{"mode":"inline_static","values":"`+marker+`"}}`), &v)
+		},
+		"cfg_bad_value_under_secret_key": func() error {
+			var v storage.ProviderConfig
+			return json.Unmarshal([]byte(`{"provider":"s3","target":{},"credentials":{"mode":"inline_static","values":{"`+marker+`":123}}}`), &v)
+		},
+		"cfg_null_value_under_secret_key": func() error {
+			var v storage.ProviderConfig
+			return json.Unmarshal([]byte(`{"provider":"s3","target":{},"credentials":{"mode":"inline_env_map","values":{"`+marker+`":null}}}`), &v)
+		},
+		"cfg_duplicate_secret_key": func() error {
+			var v storage.ProviderConfig
+			return json.Unmarshal([]byte(`{"provider":"s3","target":{},"credentials":{"mode":"inline_static","values":{"`+marker+`":"a","`+marker+`":"b"}}}`), &v)
+		},
+		"cfg_unknown_credential_mode": func() error {
+			var v storage.ProviderConfig
+			return json.Unmarshal([]byte(`{"provider":"s3","target":{},"credentials":{"mode":"`+marker+`"}}`), &v)
+		},
+		"cfg_string_env_variables": func() error {
+			var v storage.ProviderConfig
+			return json.Unmarshal([]byte(`{"provider":"s3","target":{},"credentials":{"mode":"env","variables":"`+marker+`"}}`), &v)
+		},
+		"cfg_unknown_provider": func() error {
+			var v storage.ProviderConfig
+			return json.Unmarshal([]byte(`{"provider":"`+marker+`","target":{},"credentials":{"mode":"default_chain"}}`), &v)
+		},
+		"cfg_string_target_extra": func() error {
+			var v storage.ProviderConfig
+			return json.Unmarshal([]byte(`{"provider":"s3","target":{"extra":"`+marker+`"},"credentials":{"mode":"default_chain"}}`), &v)
+		},
+		"putopt_string_precondition": func() error {
+			var v storage.PutOptions
+			return json.Unmarshal([]byte(`{"precondition":"`+marker+`"}`), &v)
+		},
+		"putopt_unknown_precondition_mode": func() error {
+			var v storage.PutOptions
+			return json.Unmarshal([]byte(`{"precondition":{"mode":"`+marker+`"}}`), &v)
+		},
+		"putopt_bad_metadata_under_key": func() error {
+			var v storage.PutOptions
+			return json.Unmarshal([]byte(`{"metadata":{"`+marker+`":false}}`), &v)
+		},
+		"cred_kind_unknown_mode": func() error {
+			var v storage.CredentialSourceKind
+			return json.Unmarshal([]byte(`{"mode":"`+marker+`"}`), &v)
+		},
+		"marshal_invalid_provider": func() error {
+			bad := storage.ProviderConfig{
+				Provider:    storage.ProviderKind(marker),
+				Credentials: storage.CredentialDefaultChain(),
+			}
+			_, err := bad.MarshalJSON()
+			return err
+		},
+	} {
+		err := run()
+		if err == nil {
+			t.Fatalf("%s: expected error for malformed input", label)
+		}
+		if strings.Contains(err.Error(), marker) {
+			t.Fatalf("%s: error leaked marker: %v", label, err)
+		}
+	}
 }

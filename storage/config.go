@@ -4,6 +4,7 @@ package storage
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -149,7 +150,7 @@ func (c CredentialSource) MarshalJSON() ([]byte, error) {
 			Values map[string]string    `json:"values"`
 		}{Mode: c.mode, Values: vals})
 	default:
-		return nil, fmt.Errorf("storage: invalid or unconfigured credential source mode %q", c.mode)
+		return nil, errors.New("storage: invalid or unconfigured credential source mode")
 	}
 }
 
@@ -209,7 +210,7 @@ func (c *CredentialSource) UnmarshalJSON(data []byte) error {
 		}
 		*c = CredentialInlineEnvMap(vals)
 	default:
-		return fmt.Errorf("storage: unknown credential source mode %q", mode)
+		return errors.New("storage: unknown credential source mode")
 	}
 	return nil
 }
@@ -302,10 +303,10 @@ type ProviderConfig struct {
 
 func (p ProviderConfig) MarshalJSON() ([]byte, error) {
 	if !p.Provider.IsValid() {
-		return nil, fmt.Errorf("storage: invalid provider kind %q", p.Provider)
+		return nil, errors.New("storage: invalid provider kind")
 	}
 	if !p.Credentials.IsValid() {
-		return nil, fmt.Errorf("storage: invalid or unconfigured credentials %q", p.Credentials.Mode())
+		return nil, errors.New("storage: invalid or unconfigured credentials")
 	}
 	return json.Marshal(struct {
 		Provider    ProviderKind     `json:"provider"`

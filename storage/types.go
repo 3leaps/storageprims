@@ -4,6 +4,7 @@ package storage
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"maps"
@@ -38,7 +39,7 @@ func (c *Capability) UnmarshalJSON(data []byte) error {
 	}
 	cand := Capability(s)
 	if !cand.IsValid() {
-		return fmt.Errorf("storage: unknown capability %q", s)
+		return errors.New("storage: unknown capability")
 	}
 	*c = cand
 	return nil
@@ -487,7 +488,7 @@ func (p PutPrecondition) MarshalJSON() ([]byte, error) {
 			Token string              `json:"token"`
 		}{Mode: mode, Token: p.token})
 	default:
-		return nil, fmt.Errorf("storage: invalid put precondition mode %q", mode)
+		return nil, errors.New("storage: invalid put precondition mode")
 	}
 }
 
@@ -512,7 +513,7 @@ func (p *PutPrecondition) UnmarshalJSON(data []byte) error {
 		}
 		*p = PreconditionMatch(tok)
 	default:
-		return fmt.Errorf("storage: unknown put precondition mode %q", modeStr)
+		return errors.New("storage: unknown put precondition mode")
 	}
 	return nil
 }
@@ -630,7 +631,7 @@ func (s *CopyStrategy) UnmarshalJSON(data []byte) error {
 	}
 	cand := CopyStrategy(raw)
 	if cand != CopyStrategyNative && cand != CopyStrategyRelay {
-		return fmt.Errorf("storage: unknown copy strategy %q", raw)
+		return errors.New("storage: unknown copy strategy")
 	}
 	*s = cand
 	return nil
@@ -667,7 +668,7 @@ func (k *CredentialSourceKind) UnmarshalJSON(data []byte) error {
 		k.Mode = cand
 		return nil
 	default:
-		return fmt.Errorf("storage: unknown credential source kind mode %q", modeStr)
+		return errors.New("storage: unknown credential source kind mode")
 	}
 }
 
@@ -693,7 +694,7 @@ func (s *ProbeScope) UnmarshalJSON(data []byte) error {
 	}
 	cand := ProbeScope(raw)
 	if cand != ProbeScopeConfiguredContainer {
-		return fmt.Errorf("storage: unknown probe scope %q", raw)
+		return errors.New("storage: unknown probe scope")
 	}
 	*s = cand
 	return nil

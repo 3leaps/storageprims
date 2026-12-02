@@ -37,7 +37,7 @@ func (p *ProviderKind) UnmarshalJSON(data []byte) error {
 	}
 	cand := ProviderKind(s)
 	if !cand.IsValid() {
-		return fmt.Errorf("storage: unknown provider kind %q", s)
+		return errors.New("storage: unknown provider kind")
 	}
 	*p = cand
 	return nil
@@ -160,7 +160,7 @@ func (d *InspectionLimitDimension) UnmarshalJSON(data []byte) error {
 	}
 	cand := InspectionLimitDimension(s)
 	if !cand.IsValid() {
-		return fmt.Errorf("storage: unknown inspection limit dimension %q", s)
+		return errors.New("storage: unknown inspection limit dimension")
 	}
 	*d = cand
 	return nil
