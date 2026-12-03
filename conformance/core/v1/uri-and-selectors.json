@@ -1,0 +1,161 @@
+{
+  "schema_version": 1,
+  "suite": "core/v1/uri-and-selectors",
+  "parse_uri": [
+    {
+      "id": "uri-s3-object",
+      "input": "s3://archive-bucket/2026/12/segment-0001.ndjson",
+      "ok": {
+        "provider": "s3",
+        "authority": null,
+        "container": "archive-bucket",
+        "path": "2026/12/segment-0001.ndjson"
+      }
+    },
+    {
+      "id": "uri-s3-bucket-root",
+      "input": "s3://archive-bucket",
+      "ok": {
+        "provider": "s3",
+        "authority": null,
+        "container": "archive-bucket",
+        "path": ""
+      }
+    },
+    {
+      "id": "uri-gcs-object",
+      "input": "gs://analytics-store/exports/table.parquet",
+      "ok": {
+        "provider": "gcs",
+        "authority": null,
+        "container": "analytics-store",
+        "path": "exports/table.parquet"
+      }
+    },
+    {
+      "id": "uri-azb-object",
+      "input": "azb://acct01/container01/logs/day.json",
+      "ok": {
+        "provider": "azure_blob",
+        "authority": "acct01",
+        "container": "container01",
+        "path": "logs/day.json"
+      }
+    },
+    {
+      "id": "uri-file-absolute",
+      "input": "file:///var/data/records/head.json",
+      "ok": {
+        "provider": "local",
+        "authority": null,
+        "container": null,
+        "path": "/var/data/records/head.json"
+      }
+    },
+    {
+      "id": "uri-err-unsupported-scheme",
+      "input": "https://example.invalid/bucket/key",
+      "err": {
+        "kind": "invalid_uri",
+        "code": "invalid_uri"
+      }
+    },
+    {
+      "id": "uri-err-empty-s3-bucket",
+      "input": "s3:///orphan-key",
+      "err": {
+        "kind": "invalid_uri",
+        "code": "invalid_uri"
+      }
+    },
+    {
+      "id": "uri-err-azb-missing-container",
+      "input": "azb://acct01/",
+      "err": {
+        "kind": "invalid_uri",
+        "code": "invalid_uri"
+      }
+    },
+    {
+      "id": "uri-err-file-relative",
+      "input": "file://relative/path/item.bin",
+      "err": {
+        "kind": "invalid_argument",
+        "code": "invalid_argument"
+      }
+    }
+  ],
+  "sanitize_endpoint": [
+    {
+      "id": "endpoint-clean-https",
+      "input": "https://s3.us-east-1.amazonaws.com",
+      "expected": "https://s3.us-east-1.amazonaws.com"
+    },
+    {
+      "id": "endpoint-strip-userinfo-with-port-and-query",
+      "input": "https://svc-user:secret-pass@object.example.invalid:9000/v1?path=1",
+      "expected": "https://***@object.example.invalid:9000/v1?path=1"
+    },
+    {
+      "id": "endpoint-no-scheme-unchanged",
+      "input": "127.0.0.1:4566",
+      "expected": "127.0.0.1:4566"
+    }
+  ],
+  "validate_selector": [
+    {
+      "id": "selector-native-ok",
+      "kind": "native_version",
+      "token": "3/L4kqtJlcpXroDTDmJ+rmSpXd3dIbrHY+MTRCxf3vjVBH40Nr8X8gdRQBpUMLUo",
+      "ok": true
+    },
+    {
+      "id": "selector-etag-ok",
+      "kind": "validator_match",
+      "token": "\"d41d8cd98f00b204e9800998ecf8427e\"",
+      "ok": true
+    },
+    {
+      "id": "selector-native-reject-null",
+      "kind": "native_version",
+      "token": "null",
+      "ok": false,
+      "argument": "selector.native_version"
+    },
+    {
+      "id": "selector-native-reject-upper-null",
+      "kind": "native_version",
+      "token": "NULL",
+      "ok": false,
+      "argument": "selector.native_version"
+    },
+    {
+      "id": "selector-native-reject-comma",
+      "kind": "native_version",
+      "token": "ver1,ver2",
+      "ok": false,
+      "argument": "selector.native_version"
+    },
+    {
+      "id": "selector-etag-reject-weak",
+      "kind": "validator_match",
+      "token": "W/\"d41d8cd98f00b204e9800998ecf8427e\"",
+      "ok": false,
+      "argument": "selector.validator"
+    },
+    {
+      "id": "selector-etag-reject-wildcard",
+      "kind": "validator_match",
+      "token": "*",
+      "ok": false,
+      "argument": "selector.validator"
+    },
+    {
+      "id": "selector-etag-reject-unquoted",
+      "kind": "validator_match",
+      "token": "d41d8cd98f00b204e9800998ecf8427e",
+      "ok": false,
+      "argument": "selector.validator"
+    }
+  ]
+}

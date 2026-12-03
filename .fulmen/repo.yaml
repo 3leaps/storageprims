@@ -4,7 +4,7 @@
 schema: "contract:taxonomy/v0/repo-declaration.schema.json"
 class: prims
 profile: B  # locked parallel pure-Go and Rust implementations
-profile_status: bootstrapping  # operating tree: Rust (named in README)
+profile_status: bootstrapping  # operating tree: Rust (Go storage/ and local/ implemented; s3/ and ops/ planned)
 leaf: true  # depends on no other prim today; scripts/deps-check.sh enforces it
 category: library
 env_prefix: STORAGEPRIMS_
@@ -12,7 +12,7 @@ umbrella_prefix: null
 surfaces: [library]
 bindings:
   rust: shipped  # storageprims-core, storageprims-local, storageprims-s3, storageprims-ops (crates.io)
-  go: planned  # github.com/3leaps/storageprims/{storage,local,s3,ops} (in-tree pure-Go twin, CGO_ENABLED=0)
+  go: planned  # github.com/3leaps/storageprims/{storage,local,s3,ops} (in-tree pure-Go twin, CGO_ENABLED=0; storage/ and local/ landed)
   typescript: planned  # @3leaps/storageprims (npm), from the Rust tree (napi-rs); docs/decisions/ADR-0005
   python: planned  # storageprims (PyPI), from the Rust tree (PyO3/maturin); docs/decisions/ADR-0005
 target_registries: [crates_io, go_proxy, npm, pypi]
@@ -20,9 +20,6 @@ extensions:
   - id: unix-c-abi-surface
     scope: rust-only
     reason: "existing shipped Unix/POSIX C ABI (ffi/storageprims-ffi, ADR-0003) retained for native non-Go callers; Go uses the pure-Go twin"
-  - id: bootstrap-in-crate-conformance
-    scope: repo
-    reason: "this pre-code ADR/declaration slice records Profile B intent while Rust remains graded by in-crate suites (crates/storageprims-local/tests/conformance.rs, crates/storageprims-core/tests/wire_compatibility.rs); shared language-neutral conformance/ vectors and operating-tree grading land in the immediately following core/local slice before Go is marked operating or profile_status flips to locked"
   - id: standard-provider-and-toolchain-env
     scope: repo
-    reason: "S3 CredentialSource::DefaultChain and Env honor standard AWS_* credential/config variables (DDR-0006); build/release scripts read standard host toolchain/CI variables (CARGO_*, RUSTUP_*, GO*, CGO_ENABLED, GH_TOKEN, GITHUB_*, CI, RUNNER_TEMP, TMPDIR, HOME, PATH); and existing release-operator / synthetic stub scripts scope RELEASE_*, MOCK_*, and FIXTURE_* to release/test subprocesses alongside STORAGEPRIMS_*"
+    reason: "S3 CredentialSource::DefaultChain and Env honor standard AWS_* credential/config variables (DDR-0006); build/release scripts read standard host toolchain/CI variables (CARGO_*, RUSTUP_*, GO*, CGO_ENABLED, PYTHON, PYTHONUTF8, GH_TOKEN, GITHUB_*, CI, RUNNER_TEMP, TMPDIR, HOME, PATH); and existing release-operator / synthetic stub scripts scope RELEASE_*, MOCK_*, and FIXTURE_* to release/test subprocesses alongside STORAGEPRIMS_*"

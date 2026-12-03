@@ -1,0 +1,289 @@
+{
+  "schema_version": 1,
+  "provider_config": [
+    {
+      "id": "cfg-ok-local-default-chain",
+      "raw_json": "{\"provider\":\"local\",\"target\":{\"container\":\"/var/data\"},\"credentials\":{\"mode\":\"default_chain\"}}",
+      "ok": true,
+      "canonical_json": "{\"credentials\":{\"mode\":\"default_chain\"},\"provider\":\"local\",\"target\":{\"authority\":null,\"container\":\"/var/data\",\"endpoint\":null,\"force_path_style\":null,\"region\":null,\"root_prefix\":null}}"
+    },
+    {
+      "id": "cfg-ok-s3-profile-nonempty",
+      "raw_json": "{\"provider\":\"s3\",\"target\":{\"container\":\"bkt\",\"region\":\"us-east-1\",\"force_path_style\":true,\"extra\":{\"k\":\"v\"}},\"credentials\":{\"mode\":\"profile\",\"name\":\"analytics\"}}",
+      "ok": true,
+      "canonical_json": "{\"credentials\":{\"mode\":\"profile\",\"name\":\"analytics\"},\"provider\":\"s3\",\"target\":{\"authority\":null,\"container\":\"bkt\",\"endpoint\":null,\"extra\":{\"k\":\"v\"},\"force_path_style\":true,\"region\":\"us-east-1\",\"root_prefix\":null}}"
+    },
+    {
+      "id": "cfg-ok-profile-explicit-empty-name",
+      "raw_json": "{\"provider\":\"s3\",\"target\":{},\"credentials\":{\"mode\":\"profile\",\"name\":\"\"}}",
+      "ok": true,
+      "canonical_json": "{\"credentials\":{\"mode\":\"profile\",\"name\":\"\"},\"provider\":\"s3\",\"target\":{\"authority\":null,\"container\":null,\"endpoint\":null,\"force_path_style\":null,\"region\":null,\"root_prefix\":null}}"
+    },
+    {
+      "id": "cfg-ok-credentials-file-explicit-empty-path",
+      "raw_json": "{\"provider\":\"s3\",\"target\":{},\"credentials\":{\"mode\":\"credentials_file\",\"path\":\"\"}}",
+      "ok": true,
+      "canonical_json": "{\"credentials\":{\"mode\":\"credentials_file\",\"path\":\"\"},\"provider\":\"s3\",\"target\":{\"authority\":null,\"container\":null,\"endpoint\":null,\"force_path_style\":null,\"region\":null,\"root_prefix\":null}}"
+    },
+    {
+      "id": "cfg-ok-env-empty-slice",
+      "raw_json": "{\"provider\":\"s3\",\"target\":{\"extra\":{}},\"credentials\":{\"mode\":\"env\",\"variables\":[]}}",
+      "ok": true,
+      "canonical_json": "{\"credentials\":{\"mode\":\"env\",\"variables\":[]},\"provider\":\"s3\",\"target\":{\"authority\":null,\"container\":null,\"endpoint\":null,\"force_path_style\":null,\"region\":null,\"root_prefix\":null}}"
+    },
+    {
+      "id": "cfg-ok-inline-static-empty-map",
+      "raw_json": "{\"provider\":\"s3\",\"target\":{},\"credentials\":{\"mode\":\"inline_static\",\"values\":{}}}",
+      "ok": true,
+      "canonical_json": "{\"credentials\":{\"mode\":\"inline_static\",\"values\":{}},\"provider\":\"s3\",\"target\":{\"authority\":null,\"container\":null,\"endpoint\":null,\"force_path_style\":null,\"region\":null,\"root_prefix\":null}}"
+    },
+    {
+      "id": "cfg-ok-inline-env-map",
+      "raw_json": "{\"provider\":\"s3\",\"target\":{},\"credentials\":{\"mode\":\"inline_env_map\",\"values\":{\"AWS_REGION\":\"us-west-2\"}}}",
+      "ok": true,
+      "canonical_json": "{\"credentials\":{\"mode\":\"inline_env_map\",\"values\":{\"AWS_REGION\":\"us-west-2\"}},\"provider\":\"s3\",\"target\":{\"authority\":null,\"container\":null,\"endpoint\":null,\"force_path_style\":null,\"region\":null,\"root_prefix\":null}}"
+    },
+    {
+      "id": "cfg-err-top-null",
+      "raw_json": "null",
+      "ok": false
+    },
+    {
+      "id": "cfg-err-missing-credentials",
+      "raw_json": "{\"provider\":\"local\",\"target\":{}}",
+      "ok": false
+    },
+    {
+      "id": "cfg-err-null-credentials",
+      "raw_json": "{\"provider\":\"local\",\"target\":{},\"credentials\":null}",
+      "ok": false
+    },
+    {
+      "id": "cfg-err-missing-target",
+      "raw_json": "{\"provider\":\"local\",\"credentials\":{\"mode\":\"default_chain\"}}",
+      "ok": false
+    },
+    {
+      "id": "cfg-err-null-target",
+      "raw_json": "{\"provider\":\"local\",\"target\":null,\"credentials\":{\"mode\":\"default_chain\"}}",
+      "ok": false
+    },
+    {
+      "id": "cfg-err-missing-provider",
+      "raw_json": "{\"target\":{},\"credentials\":{\"mode\":\"default_chain\"}}",
+      "ok": false
+    },
+    {
+      "id": "cfg-err-null-provider",
+      "raw_json": "{\"provider\":null,\"target\":{},\"credentials\":{\"mode\":\"default_chain\"}}",
+      "ok": false
+    },
+    {
+      "id": "cfg-err-unknown-provider",
+      "raw_json": "{\"provider\":\"ftp\",\"target\":{},\"credentials\":{\"mode\":\"default_chain\"}}",
+      "ok": false
+    },
+    {
+      "id": "cfg-err-null-target-extra",
+      "raw_json": "{\"provider\":\"local\",\"target\":{\"extra\":null},\"credentials\":{\"mode\":\"default_chain\"}}",
+      "ok": false
+    },
+    {
+      "id": "cfg-err-null-target-extra-entry",
+      "raw_json": "{\"provider\":\"local\",\"target\":{\"extra\":{\"k\":null}},\"credentials\":{\"mode\":\"default_chain\"}}",
+      "ok": false
+    },
+    {
+      "id": "cfg-err-credentials-empty-object",
+      "raw_json": "{\"provider\":\"local\",\"target\":{},\"credentials\":{}}",
+      "ok": false
+    },
+    {
+      "id": "cfg-err-credentials-null-mode",
+      "raw_json": "{\"provider\":\"local\",\"target\":{},\"credentials\":{\"mode\":null}}",
+      "ok": false
+    },
+    {
+      "id": "cfg-err-credentials-probe-only-none",
+      "raw_json": "{\"provider\":\"local\",\"target\":{},\"credentials\":{\"mode\":\"none\"}}",
+      "ok": false
+    },
+    {
+      "id": "cfg-err-profile-missing-name",
+      "raw_json": "{\"provider\":\"s3\",\"target\":{},\"credentials\":{\"mode\":\"profile\"}}",
+      "ok": false
+    },
+    {
+      "id": "cfg-err-profile-null-name",
+      "raw_json": "{\"provider\":\"s3\",\"target\":{},\"credentials\":{\"mode\":\"profile\",\"name\":null}}",
+      "ok": false
+    },
+    {
+      "id": "cfg-err-credentials-file-missing-path",
+      "raw_json": "{\"provider\":\"s3\",\"target\":{},\"credentials\":{\"mode\":\"credentials_file\"}}",
+      "ok": false
+    },
+    {
+      "id": "cfg-err-credentials-file-null-path",
+      "raw_json": "{\"provider\":\"s3\",\"target\":{},\"credentials\":{\"mode\":\"credentials_file\",\"path\":null}}",
+      "ok": false
+    },
+    {
+      "id": "cfg-err-env-missing-variables",
+      "raw_json": "{\"provider\":\"s3\",\"target\":{},\"credentials\":{\"mode\":\"env\"}}",
+      "ok": false
+    },
+    {
+      "id": "cfg-err-env-null-variables",
+      "raw_json": "{\"provider\":\"s3\",\"target\":{},\"credentials\":{\"mode\":\"env\",\"variables\":null}}",
+      "ok": false
+    },
+    {
+      "id": "cfg-err-env-null-element",
+      "raw_json": "{\"provider\":\"s3\",\"target\":{},\"credentials\":{\"mode\":\"env\",\"variables\":[\"AWS_ACCESS_KEY_ID\",null]}}",
+      "ok": false
+    },
+    {
+      "id": "cfg-err-inline-static-missing-values",
+      "raw_json": "{\"provider\":\"s3\",\"target\":{},\"credentials\":{\"mode\":\"inline_static\"}}",
+      "ok": false
+    },
+    {
+      "id": "cfg-err-inline-static-null-values",
+      "raw_json": "{\"provider\":\"s3\",\"target\":{},\"credentials\":{\"mode\":\"inline_static\",\"values\":null}}",
+      "ok": false
+    },
+    {
+      "id": "cfg-err-inline-static-null-entry",
+      "raw_json": "{\"provider\":\"s3\",\"target\":{},\"credentials\":{\"mode\":\"inline_static\",\"values\":{\"k\":null}}}",
+      "ok": false
+    },
+    {
+      "id": "cfg-err-inline-env-map-missing-values",
+      "raw_json": "{\"provider\":\"s3\",\"target\":{},\"credentials\":{\"mode\":\"inline_env_map\"}}",
+      "ok": false
+    }
+  ],
+  "put_options": [
+    {
+      "id": "putopt-ok-omitted-precondition",
+      "raw_json": "{}",
+      "ok": true,
+      "canonical_json": "{\"content_length\":null,\"content_type\":null}"
+    },
+    {
+      "id": "putopt-ok-explicit-none-precondition",
+      "raw_json": "{\"precondition\":{\"mode\":\"none\"}}",
+      "ok": true,
+      "canonical_json": "{\"content_length\":null,\"content_type\":null}"
+    },
+    {
+      "id": "putopt-ok-must-not-exist-and-metadata",
+      "raw_json": "{\"content_length\":42,\"content_type\":\"text/plain\",\"metadata\":{\"env\":\"dev\"},\"precondition\":{\"mode\":\"must_not_exist\"}}",
+      "ok": true,
+      "canonical_json": "{\"content_length\":42,\"content_type\":\"text/plain\",\"metadata\":{\"env\":\"dev\"},\"precondition\":{\"mode\":\"must_not_exist\"}}"
+    },
+    {
+      "id": "putopt-ok-match-with-token",
+      "raw_json": "{\"precondition\":{\"mode\":\"match\",\"token\":\"\\\"etag-1\\\"\"}}",
+      "ok": true,
+      "canonical_json": "{\"content_length\":null,\"content_type\":null,\"precondition\":{\"mode\":\"match\",\"token\":\"\\\"etag-1\\\"\"}}"
+    },
+    {
+      "id": "putopt-ok-match-explicit-empty-token",
+      "raw_json": "{\"precondition\":{\"mode\":\"match\",\"token\":\"\"}}",
+      "ok": true,
+      "canonical_json": "{\"content_length\":null,\"content_type\":null,\"precondition\":{\"mode\":\"match\",\"token\":\"\"}}"
+    },
+    {
+      "id": "putopt-err-top-null",
+      "raw_json": "null",
+      "ok": false
+    },
+    {
+      "id": "putopt-err-explicit-null-precondition",
+      "raw_json": "{\"precondition\":null}",
+      "ok": false
+    },
+    {
+      "id": "putopt-err-explicit-empty-precondition",
+      "raw_json": "{\"precondition\":{}}",
+      "ok": false
+    },
+    {
+      "id": "putopt-err-precondition-null-mode",
+      "raw_json": "{\"precondition\":{\"mode\":null}}",
+      "ok": false
+    },
+    {
+      "id": "putopt-err-precondition-unknown-mode",
+      "raw_json": "{\"precondition\":{\"mode\":\"overwrite\"}}",
+      "ok": false
+    },
+    {
+      "id": "putopt-err-match-missing-token",
+      "raw_json": "{\"precondition\":{\"mode\":\"match\"}}",
+      "ok": false
+    },
+    {
+      "id": "putopt-err-match-null-token",
+      "raw_json": "{\"precondition\":{\"mode\":\"match\",\"token\":null}}",
+      "ok": false
+    },
+    {
+      "id": "putopt-err-null-metadata",
+      "raw_json": "{\"metadata\":null}",
+      "ok": false
+    },
+    {
+      "id": "putopt-err-null-metadata-entry",
+      "raw_json": "{\"metadata\":{\"k\":null}}",
+      "ok": false
+    }
+  ],
+  "put_precondition": [
+    {
+      "id": "precond-ok-none",
+      "raw_json": "{\"mode\":\"none\"}",
+      "ok": true,
+      "canonical_json": "{\"mode\":\"none\"}"
+    },
+    {
+      "id": "precond-ok-must-not-exist",
+      "raw_json": "{\"mode\":\"must_not_exist\"}",
+      "ok": true,
+      "canonical_json": "{\"mode\":\"must_not_exist\"}"
+    },
+    {
+      "id": "precond-ok-match",
+      "raw_json": "{\"mode\":\"match\",\"token\":\"\\\"v1\\\"\"}",
+      "ok": true,
+      "canonical_json": "{\"mode\":\"match\",\"token\":\"\\\"v1\\\"\"}"
+    },
+    {
+      "id": "precond-err-null",
+      "raw_json": "null",
+      "ok": false
+    },
+    {
+      "id": "precond-err-empty-object",
+      "raw_json": "{}",
+      "ok": false
+    },
+    {
+      "id": "precond-err-null-mode",
+      "raw_json": "{\"mode\":null}",
+      "ok": false
+    },
+    {
+      "id": "precond-err-match-missing-token",
+      "raw_json": "{\"mode\":\"match\"}",
+      "ok": false
+    },
+    {
+      "id": "precond-err-match-null-token",
+      "raw_json": "{\"mode\":\"match\",\"token\":null}",
+      "ok": false
+    }
+  ]
+}

@@ -8,13 +8,13 @@ stable `platforms` job requires all five matrix cells to pass.
 
 ## Jobs
 
-| Job              | When          | Role                                                                                            |
-| ---------------- | ------------- | ----------------------------------------------------------------------------------------------- |
-| `fast`           | every push/PR | digest-pinned Linux quality runner: format, lint, tests, version consistency, dependency policy |
-| `platform-smoke` | every push/PR | Five-host native clippy, tests, and release builds; Windows excludes the POSIX FFI member       |
-| `platforms`      | every push/PR | stable required aggregate that fails unless all five native matrix cells pass                   |
-| `integration-s3` | every push/PR | required S3 behavior against LocalStack                                                         |
-| `publish-check`  | every push/PR | required packaging and verification of every publishable workspace crate without publishing     |
+| Job              | When          | Role                                                                                                                     |
+| ---------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `fast`           | every push/PR | digest-pinned Linux quality runner: format, lint, API/leaf boundaries, tests, crosscheck, version, and dependency policy |
+| `platform-smoke` | every push/PR | Five-host native Rust/Go checks, tests, cross-language conformance, and builds; Windows excludes the POSIX FFI member    |
+| `platforms`      | every push/PR | stable required aggregate that fails unless all five native matrix cells pass                                            |
+| `integration-s3` | every push/PR | required S3 behavior against LocalStack                                                                                  |
+| `publish-check`  | every push/PR | required packaging and verification of every publishable workspace crate without publishing                              |
 
 The publish check creates and verifies an archive for every crate in
 `config/release/publishable-crates.txt` (`storageprims-core`,
@@ -24,10 +24,10 @@ command-line-only Cargo registry patch supplies the earlier crates in the list
 while verifying the ones that depend on them. The generated manifests are
 checked to retain the registry version and omit the local dependency path.
 
-All jobs use the workspace MSRV, Rust 1.94.1. The Linux quality job uses the
-digest-pinned Fulmen Toolbox goneat glibc runner with writable GitHub homes;
-the job asserts Rust 1.94.1 and Goneat v0.6.1 before running checks. Windows
-commands use Bash. There are no cross-compiled, musl, or macOS Intel cells.
+All jobs use the workspace MSRV, Rust 1.94.1, and pure-Go builds (`CGO_ENABLED=0`)
+with Go 1.26.10. The Linux quality job uses the digest-pinned Fulmen Toolbox
+goneat glibc runner with writable GitHub homes; the job asserts Rust 1.94.1,
+Go 1.26, and Goneat v0.6.8 before running checks. Windows commands use Bash. There are no cross-compiled, musl, or macOS Intel cells.
 Local `make bootstrap` installs Goneat v0.6.1 when absent; an existing
 executable on PATH is not replaced by default. Run
 `make bootstrap-foundation FORCE=1` to upgrade an existing installation.

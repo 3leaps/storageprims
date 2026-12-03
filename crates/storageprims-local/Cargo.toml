@@ -34,5 +34,9 @@ windows-sys = { version = "0.61", features = [
     "Win32_System_WindowsProgramming",
 ] }
 
+[dev-dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+
 [target.'cfg(unix)'.dev-dependencies]
 rustix = { version = "1.1.6", features = ["process"] }
