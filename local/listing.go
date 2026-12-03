@@ -21,7 +21,15 @@ const (
 	defaultListDeadline        = 10 * time.Second
 )
 
-var testPostResolveDelayMs atomic.Uint64
+var testPostResolveDelayMs atomic.Int64
+
+func durationMillisUint64(d time.Duration) uint64 {
+	ms := d.Milliseconds()
+	if ms <= 0 {
+		return 0
+	}
+	return uint64(ms)
+}
 
 type listLimits struct {
 	maxEntries  uint64
@@ -64,8 +72,8 @@ func (l *ledger) CheckDeadline() error {
 	}
 	elapsed := time.Since(l.started)
 	if elapsed > l.limits.maxDuration {
-		configuredMs := uint64(l.limits.maxDuration / time.Millisecond)
-		consumedMs := max(uint64(elapsed/time.Millisecond), configuredMs+1)
+		configuredMs := durationMillisUint64(l.limits.maxDuration)
+		consumedMs := max(durationMillisUint64(elapsed), configuredMs+1)
 		prov := storage.ProviderLocal
 		dim := storage.LimitDeadline
 		return storage.NewInspectionError(
@@ -109,15 +117,15 @@ type scanFrame struct {
 	needRescan    bool
 }
 
-func resolveMaxKeys(maxKeys *uint32) (int, *storage.StorageError) {
+func resolveMaxKeys(maxKeys *uint32) (uint32, int, *storage.StorageError) {
 	if maxKeys == nil || *maxKeys == 0 {
-		return int(defaultMaxKeys), nil
+		return defaultMaxKeys, int(defaultMaxKeys), nil
 	}
 	if *maxKeys <= maxLocalKeys {
-		return int(*maxKeys), nil
+		return *maxKeys, int(*maxKeys), nil
 	}
 	op := storage.OpList
-	return 0, storage.NewInvalidArgumentError(&op, "max_keys", "local listing max_keys must be 0 or within 1..=1000")
+	return 0, 0, storage.NewInvalidArgumentError(&op, "max_keys", "local listing max_keys must be 0 or within 1..=1000")
 }
 
 func listingOtherError(detail string) *storage.StorageError {
@@ -133,7 +141,7 @@ func listFlat(
 	limits listLimits,
 ) (storage.ListResult, listStats, error) {
 	ldg := newLedger(ctx, limits)
-	k, stErr := resolveMaxKeys(options.MaxKeys)
+	kU32, k, stErr := resolveMaxKeys(options.MaxKeys)
 	if stErr != nil {
 		return storage.ListResult{}, listStats{}, stErr
 	}
@@ -154,7 +162,7 @@ func listFlat(
 			tokenModeFlat,
 			rawPrefix,
 			"",
-			uint32(k),
+			kU32,
 		)
 		if decErr != nil {
 			return storage.ListResult{}, listStats{}, decErr
@@ -385,7 +393,7 @@ func listFlat(
 	var contToken *string
 	if isTruncated {
 		cursorKey := output[len(output)-1].Path
-		tok, encErr := encodeToken(root.ID(), tokenModeFlat, rawPrefix, "", uint32(k), cursorKey)
+		tok, encErr := encodeToken(root.ID(), tokenModeFlat, rawPrefix, "", kU32, cursorKey)
 		if encErr != nil {
 			return storage.ListResult{}, listStats{}, encErr
 		}
@@ -426,7 +434,7 @@ func listDelimited(
 			"local delimiter listing supports only '/'",
 		)
 	}
-	k, stErr := resolveMaxKeys(request.MaxKeys)
+	kU32, k, stErr := resolveMaxKeys(request.MaxKeys)
 	if stErr != nil {
 		return storage.DelimiterListResult{}, listStats{}, stErr
 	}
@@ -447,7 +455,7 @@ func listDelimited(
 			tokenModeDelimitedSlash,
 			rawPrefix,
 			"/",
-			uint32(k),
+			kU32,
 		)
 		if decErr != nil {
 			return storage.DelimiterListResult{}, listStats{}, decErr
@@ -614,7 +622,7 @@ func listDelimited(
 	var contToken *string
 	if isTruncated {
 		cursor := emitted[len(emitted)-1].cursorKey()
-		tok, encErr := encodeToken(root.ID(), tokenModeDelimitedSlash, rawPrefix, "/", uint32(k), cursor)
+		tok, encErr := encodeToken(root.ID(), tokenModeDelimitedSlash, rawPrefix, "/", kU32, cursor)
 		if encErr != nil {
 			return storage.DelimiterListResult{}, listStats{}, encErr
 		}

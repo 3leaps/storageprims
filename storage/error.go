@@ -81,7 +81,7 @@ const (
 	CodeNotFound              ErrorCode = "not_found"
 	CodeContainerNotFound     ErrorCode = "container_not_found"
 	CodeAccessDenied          ErrorCode = "access_denied"
-	CodeInvalidCredentials    ErrorCode = "invalid_credentials"
+	CodeInvalidCredentials    ErrorCode = "invalid_credentials" // #nosec G101 -- protocol enum identifier, not a credential
 	CodeThrottled             ErrorCode = "throttled"
 	CodeProviderUnavailable   ErrorCode = "provider_unavailable"
 	CodeUnsupportedCapability ErrorCode = "unsupported_capability"
@@ -100,7 +100,7 @@ const (
 	KindNotFound              ErrorKind = "not_found"
 	KindContainerNotFound     ErrorKind = "container_not_found"
 	KindAccessDenied          ErrorKind = "access_denied"
-	KindInvalidCredentials    ErrorKind = "invalid_credentials"
+	KindInvalidCredentials    ErrorKind = "invalid_credentials" // #nosec G101 -- protocol enum identifier, not a credential
 	KindThrottled             ErrorKind = "throttled"
 	KindProviderUnavailable   ErrorKind = "provider_unavailable"
 	KindUnsupportedCapability ErrorKind = "unsupported_capability"

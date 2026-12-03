@@ -18,7 +18,7 @@ type Capability string
 const (
 	CapDelimiterListing Capability = "delimiter_listing"
 	CapMultipartUpload  Capability = "multipart_upload"
-	CapCredentialProbe  Capability = "credential_probe"
+	CapCredentialProbe  Capability = "credential_probe" // #nosec G101 -- protocol enum identifier, not a credential
 	CapConditionalPut   Capability = "conditional_put"
 	CapGuardedRead      Capability = "guarded_read"
 )

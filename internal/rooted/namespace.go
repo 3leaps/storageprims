@@ -211,13 +211,13 @@ func FormatRFC3339UTC(unixSecs int64, _ uint32) *string {
 	} else {
 		era = (z - 146_096) / 146_097
 	}
-	doe := uint64(z - era*146_097)
+	doe := z - era*146_097
 	yoe := (doe - doe/1_460 + doe/36_524 - doe/146_096) / 365
-	year := int64(yoe) + era*400
+	year := yoe + era*400
 	doy := doe - (365*yoe + yoe/4 - yoe/100)
 	mp := (5*doy + 2) / 153
 	day := doy - (153*mp+2)/5 + 1
-	var month uint64
+	var month int64
 	if mp < 10 {
 		month = mp + 3
 	} else {
@@ -242,7 +242,11 @@ func FormatWindowsFiletime(filetime100ns int64) *string {
 	}
 	unix100ns := filetime100ns - epochDiff100ns
 	unixSecs := divEuclid(unix100ns, 10_000_000)
-	nanos := uint32(remEuclid(unix100ns, 10_000_000) * 100)
+	rem := remEuclid(unix100ns, 10_000_000) * 100
+	if rem < 0 || rem >= 1_000_000_000 {
+		return nil
+	}
+	nanos := uint32(rem)
 	return FormatRFC3339UTC(unixSecs, nanos)
 }
 

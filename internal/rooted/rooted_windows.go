@@ -8,6 +8,7 @@ import (
 	"crypto/rand"
 	"encoding/binary"
 	"errors"
+	"math"
 	"os"
 	"runtime"
 	"strings"
@@ -682,7 +683,12 @@ func (s *DirScanner) NextEntry() (*ScannedEntry, *storage.StorageError) {
 			s.firstCall = false
 			class = winFileIdBothDirectoryRestartInfo
 		}
-		byteLen := uint32(len(s.buffer) * 8)
+		bufBytes := len(s.buffer) * 8
+		if bufBytes <= 0 || uint64(bufBytes) > math.MaxUint32 {
+			op := storage.OpList
+			return nil, storage.NewIOError(&op, errors.New("directory scan buffer size out of bounds"))
+		}
+		byteLen := uint32(bufBytes)
 		err := windows.GetFileInformationByHandleEx(
 			windows.Handle(s.file.Fd()),
 			class,
@@ -704,8 +710,8 @@ func (s *DirScanner) NextEntry() (*ScannedEntry, *storage.StorageError) {
 
 type rawDirRecord struct {
 	fileAttributes uint32
-	fileID         int64
-	shortNameLen   int8
+	fileID         uint64
+	shortNameLen   uint8
 	shortName      [12]uint16
 	nameU16        []uint16
 }
@@ -721,12 +727,12 @@ func decodeDirRecordAt(buffer []uint64, validBytes, offset int, op storage.Stora
 	nextEntryOffset := int(binary.LittleEndian.Uint32(hdr[0:4]))
 	fileAttributes := binary.LittleEndian.Uint32(hdr[56:60])
 	nameBytes := int(binary.LittleEndian.Uint32(hdr[60:64]))
-	shortNameLen := int8(hdr[68])
+	shortNameLen := hdr[68]
 	var shortName [12]uint16
 	for i := range 12 {
 		shortName[i] = binary.LittleEndian.Uint16(hdr[70+i*2 : 72+i*2])
 	}
-	fileID := int64(binary.LittleEndian.Uint64(hdr[96:104]))
+	fileID := binary.LittleEndian.Uint64(hdr[96:104])
 
 	recordBound := bound
 	nextOff := 0
@@ -793,7 +799,7 @@ func classifyDirRecord(rec *rawDirRecord) ScannedEntry {
 		}
 	}
 	shortReserved := false
-	if rec.shortNameLen > 0 {
+	if rec.shortNameLen > 0 && rec.shortNameLen <= 24 {
 		shortU16 := min(int(rec.shortNameLen)/2, len(rec.shortName))
 		if shortStr, ok := decodeStrictUTF16(rec.shortName[:shortU16]); ok && IsReservedSegment(shortStr) {
 			shortReserved = true
@@ -946,6 +952,9 @@ func setRenameInfo(fileHandle, parentHandle windows.Handle, wideLeaf []uint16, r
 	nameBytes := len(wideLeaf) * 2
 	hdrSize := int(unsafe.Sizeof(fileRenameInfoHeader{}))
 	totalBytes := hdrSize + nameBytes
+	if nameBytes < 0 || totalBytes < hdrSize || uint64(nameBytes) > math.MaxUint32 || uint64(totalBytes) > math.MaxUint32 {
+		return windows.ERROR_INVALID_PARAMETER
+	}
 	wordCount := (totalBytes + 7) / 8
 	backing := make([]uint64, max(wordCount, 4))
 	raw := unsafe.Slice((*byte)(unsafe.Pointer(&backing[0])), len(backing)*8)
@@ -1688,8 +1697,8 @@ func resolveOnDiskLeafName(parent, child *os.File, lookupSegment string, op stor
 	runtime.KeepAlive(wide)
 	runtime.KeepAlive(backing)
 
-	status := windows.NTStatus(uint32(r0))
-	if int32(status) >= 0 {
+	status := windows.NTStatus(uint32(r0)) // #nosec G115 -- NTSTATUS occupies the low 32 bits of the syscall return register
+	if (status & 0x80000000) == 0 {
 		written := min(int(iosb.Information), len(backing)*8)
 		offset := 0
 		for {
@@ -1716,7 +1725,7 @@ func resolveOnDiskLeafName(parent, child *os.File, lookupSegment string, op stor
 	return queryNormalizedFinalLeafName(windows.Handle(child.Fd()), op)
 }
 
-func queryFileIDLow64(h windows.Handle) (int64, bool) {
+func queryFileIDLow64(h windows.Handle) (uint64, bool) {
 	var idInfo winFileIdInfoStruct
 	if err := windows.GetFileInformationByHandleEx(
 		h,
@@ -1731,15 +1740,17 @@ func queryFileIDLow64(h windows.Handle) (int64, bool) {
 			return 0, false
 		}
 	}
-	return int64(binary.LittleEndian.Uint64(idInfo.FileId[0:8])), true
+	return binary.LittleEndian.Uint64(idInfo.FileId[0:8]), true
 }
 
 func queryNormalizedFinalLeafName(h windows.Handle, op storage.StorageOperation) (string, bool, *storage.StorageError) {
-	buf := make([]uint16, 1024)
-	n, err := windows.GetFinalPathNameByHandle(h, &buf[0], uint32(len(buf)), winFileNameNormalized|winVolumeNameNone)
-	if err == nil && int(n) >= len(buf) {
-		buf = make([]uint16, int(n)+1)
-		n, err = windows.GetFinalPathNameByHandle(h, &buf[0], uint32(len(buf)), winFileNameNormalized|winVolumeNameNone)
+	const initCap uint32 = 1024
+	buf := make([]uint16, initCap)
+	n, err := windows.GetFinalPathNameByHandle(h, &buf[0], initCap, winFileNameNormalized|winVolumeNameNone)
+	if err == nil && n >= initCap && n < math.MaxUint32 {
+		growCap := n + 1
+		buf = make([]uint16, growCap)
+		n, err = windows.GetFinalPathNameByHandle(h, &buf[0], growCap, winFileNameNormalized|winVolumeNameNone)
 	}
 	if err != nil || n == 0 || int(n) >= len(buf) {
 		if errors.Is(err, windows.ERROR_FILE_NOT_FOUND) || errors.Is(err, windows.ERROR_PATH_NOT_FOUND) || errors.Is(err, windows.ERROR_ACCESS_DENIED) {

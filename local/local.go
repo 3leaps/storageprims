@@ -19,7 +19,7 @@ import (
 
 const ioChunkBytes = 64 * 1024
 
-type syncFault uint8
+type syncFault uint32
 
 const (
 	syncFaultNone syncFault = iota
@@ -433,7 +433,7 @@ func (p *Provider) Probe(ctx context.Context) (storage.ProbeResult, error) {
 		CredentialSource: storage.CredentialKindNone(),
 		Scope:            storage.ProbeScopeConfiguredContainer,
 		ProbeMethod:      "local:RootHandleStat",
-		LatencyMs:        uint64(time.Since(started) / time.Millisecond),
+		LatencyMs:        durationMillisUint64(time.Since(started)),
 		Capabilities:     p.Capabilities(),
 	}, nil
 }
@@ -842,7 +842,14 @@ func (r *boundedFileReadCloser) Read(p []byte) (int, error) {
 		p = p[:r.remaining]
 	}
 	n, err := r.f.Read(p)
-	r.remaining -= uint64(n)
+	if n > 0 {
+		u := uint64(n)
+		if u >= r.remaining {
+			r.remaining = 0
+		} else {
+			r.remaining -= u
+		}
+	}
 	if err != nil && !errors.Is(err, io.EOF) {
 		return n, rooted.OSErrorKey(err, r.op, &r.key)
 	}

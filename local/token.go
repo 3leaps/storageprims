@@ -101,6 +101,16 @@ func decodeToken(
 	return string(cursorBytes), nil
 }
 
+func boundedTokenFieldLen(n int) uint32 {
+	if n <= 0 {
+		return 0
+	}
+	if uint64(n) > 1_048_576 {
+		panic("local: token field exceeds bounded maximum")
+	}
+	return uint32(n)
+}
+
 func computeTokenTag(
 	secret [32]byte,
 	rootID rooted.RootID,
@@ -115,11 +125,11 @@ func computeTokenTag(
 	msg = append(msg, idBytes[:]...)
 	msg = append(msg, mode)
 	msg = binary.LittleEndian.AppendUint32(msg, resolvedMaxKeys)
-	msg = binary.LittleEndian.AppendUint32(msg, uint32(len(prefix)))
+	msg = binary.LittleEndian.AppendUint32(msg, boundedTokenFieldLen(len(prefix)))
 	msg = append(msg, prefix...)
-	msg = binary.LittleEndian.AppendUint32(msg, uint32(len(delimiter)))
+	msg = binary.LittleEndian.AppendUint32(msg, boundedTokenFieldLen(len(delimiter)))
 	msg = append(msg, delimiter...)
-	msg = binary.LittleEndian.AppendUint32(msg, uint32(len(cursorBytes)))
+	msg = binary.LittleEndian.AppendUint32(msg, boundedTokenFieldLen(len(cursorBytes)))
 	msg = append(msg, cursorBytes...)
 
 	k0a := binary.LittleEndian.Uint64(secret[0:8])

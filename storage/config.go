@@ -20,7 +20,7 @@ const (
 	CredModeCredentialsFile CredentialSourceMode = "credentials_file"
 	CredModeInlineStatic    CredentialSourceMode = "inline_static"
 	CredModeEnv             CredentialSourceMode = "env"
-	CredModeInlineEnvMap    CredentialSourceMode = "inline_env_map"
+	CredModeInlineEnvMap    CredentialSourceMode = "inline_env_map" // #nosec G101 -- protocol enum identifier, not a credential
 	CredModeNone            CredentialSourceMode = "none"
 )
 

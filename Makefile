@@ -393,8 +393,9 @@ lint: ## Run linting (cargo clippy + go vet + api-scan + goneat lint)
 	$(GOENV) $(GO) vet ./...
 	@./scripts/api-scan.sh
 	@if command -v goneat >/dev/null 2>&1; then \
-		echo "Linting Go, YAML, shell, workflows..."; \
+		echo "Linting Go, YAML, shell, workflows, and security..."; \
 		goneat assess --categories lint --package-mode --fail-on medium --ci-summary --log-level warn --output /dev/null; \
+		goneat assess --check --categories security --fail-on high --ci-summary --log-level warn --output /dev/null; \
 	else \
 		echo "[!!] goneat not found — skipping non-Rust linting (run 'make bootstrap')"; \
 	fi

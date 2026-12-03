@@ -123,8 +123,8 @@ func Open(path string) (*Root, *storage.StorageError) {
 		return nil, OSError(err, storage.OpProbe)
 	}
 	if sysStat, ok := rootInfo.Sys().(*syscall.Stat_t); !ok ||
-		uint64(sysStat.Dev) != uint64(st.Dev) ||
-		uint64(sysStat.Ino) != uint64(st.Ino) {
+		sysStat.Dev != st.Dev ||
+		sysStat.Ino != st.Ino {
 		_ = osRoot.Close()
 		_ = unix.Close(fd)
 		return nil, SymlinkRefusedError(storage.OpProbe)
@@ -135,7 +135,7 @@ func Open(path string) (*Root, *storage.StorageError) {
 		dirFile: os.NewFile(uintptr(fd), "storageprims-root"),
 		rootID: RootID{
 			Lo: uint64(st.Ino),
-			Hi: uint64(st.Dev),
+			Hi: uint64(st.Dev), // #nosec G115 -- raw OS st_dev bit-pattern identifier
 		},
 	}, nil
 }
@@ -834,7 +834,11 @@ func statToObjectMetadata(key string, st *unix.Stat_t, op storage.StorageOperati
 }
 
 func statMtimeRFC3339(st *unix.Stat_t) *string {
-	return FormatRFC3339UTC(int64(st.Mtim.Sec), uint32(st.Mtim.Nsec))
+	nsec := int64(st.Mtim.Nsec)
+	if nsec < 0 || nsec >= 1_000_000_000 {
+		return nil
+	}
+	return FormatRFC3339UTC(int64(st.Mtim.Sec), uint32(nsec))
 }
 
 func mapAncestorOpenErr(err error, op storage.StorageOperation, key string) *storage.StorageError {
@@ -921,7 +925,7 @@ func scanParentForExactLeaf(parentFd int, childStat *unix.Stat_t, expectedCompon
 						}
 						return false, OSError(statErr, storage.OpList)
 					}
-					return uint64(st.Dev) == uint64(childStat.Dev) && uint64(st.Ino) == uint64(childStat.Ino), nil
+					return st.Dev == childStat.Dev && st.Ino == childStat.Ino, nil
 				}
 			}
 		}
