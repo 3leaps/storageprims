@@ -389,15 +389,16 @@ func TestOpsConformanceVectors(t *testing.T) {
 			t.Fatalf("%s: ok=%v, want %v", tc.ID, rec.OK, tc.OK)
 		}
 		if tc.OK {
-			if tc.Op == "count" {
+			switch tc.Op {
+			case "count":
 				if *rec.Count != tc.ExpectCount {
 					t.Fatalf("%s: count=%d, want %d", tc.ID, *rec.Count, tc.ExpectCount)
 				}
-			} else if tc.Op == "preview" {
+			case "preview":
 				if !reflect.DeepEqual(*rec.Lines, tc.ExpectLines) {
 					t.Fatalf("%s: preview=%v, want %v", tc.ID, *rec.Lines, tc.ExpectLines)
 				}
-			} else {
+			default:
 				if !reflect.DeepEqual(*rec.Lines, tc.ExpectLines) ||
 					*rec.Ending != tc.ExpectEnding ||
 					*rec.Strategy != tc.ExpectStrategy {

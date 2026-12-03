@@ -383,3 +383,175 @@ func TestHeadTailMidAndCountLinesSemantics(t *testing.T) {
 		t.Fatalf("unexpected trailing CR in line: %q", hcrlf.Lines[0])
 	}
 }
+
+type scriptedGuardedProvider struct {
+	*guardedMemProvider
+	stallGuardedHead bool
+	readerFactory    func(cctx context.Context, data []byte) io.ReadCloser
+}
+
+func (s *scriptedGuardedProvider) GuardedReads() storage.GuardedReadProvider { return s }
+
+func (s *scriptedGuardedProvider) GuardedHead(cctx context.Context, sel storage.GuardedReadSelection) (storage.SourceReceipt, error) {
+	rcpt, err := s.guardedMemProvider.GuardedHead(cctx, sel)
+	if err != nil {
+		return rcpt, err
+	}
+	if s.stallGuardedHead {
+		<-cctx.Done()
+	}
+	return rcpt, nil
+}
+
+func (s *scriptedGuardedProvider) GuardedGetRange(cctx context.Context, req storage.GuardedRangeRequest) (*storage.GuardedReadResponse, error) {
+	resp, err := s.guardedMemProvider.GuardedGetRange(cctx, req)
+	if err != nil || s.readerFactory == nil {
+		return resp, err
+	}
+	raw, _ := io.ReadAll(resp.Reader)
+	_ = resp.Reader.Close()
+	resp.Reader = s.readerFactory(cctx, raw)
+	return resp, nil
+}
+
+type stepReader struct {
+	steps []func([]byte) (int, error)
+	idx   int
+}
+
+func (r *stepReader) Read(p []byte) (int, error) {
+	if r.idx >= len(r.steps) {
+		return 0, io.EOF
+	}
+	fn := r.steps[r.idx]
+	r.idx++
+	return fn(p)
+}
+
+func TestInspectionWallDeadlineOnLateEmptyHeadAndLateEOFAndZeroProgressReads(t *testing.T) {
+	ctx := context.Background()
+
+	assertDeadlineExceeded := func(t *testing.T, label string, err error) {
+		t.Helper()
+		if err == nil {
+			t.Fatalf("%s: expected LimitDeadline error, got nil", label)
+		}
+		se, ok := storage.AsStorageError(err)
+		if !ok || se.Kind() != storage.KindInspection || se.InspectionKind() != storage.InspectionLimitExceeded {
+			t.Fatalf("%s: expected InspectionLimitExceeded, got %v", label, err)
+		}
+		if dim, hasDim := se.LimitDimension(); !hasDim || dim != storage.LimitDeadline {
+			t.Fatalf("%s: expected LimitDeadline, got %v (%v)", label, dim, hasDim)
+		}
+	}
+
+	// 1. Late empty GuardedHead (waits for cctx.Done() then returns valid 0-byte receipt) must fail with LimitDeadline.
+	{
+		base := newGuardedMemProvider()
+		base.put("empty.txt", []byte{}, `"e0"`)
+		sp := &scriptedGuardedProvider{guardedMemProvider: base, stallGuardedHead: true}
+
+		shortBudget := DefaultInspectionBudget()
+		shortBudget.WallTime = 40 * time.Millisecond
+
+		_, err1 := PreviewBytes(ctx, sp, "empty.txt", 1, shortBudget)
+		assertDeadlineExceeded(t, "PreviewBytes late empty GuardedHead", err1)
+
+		sel, err := sp.BindGuardedRead("empty.txt", storage.ValidatorMatchSelector(`"e0"`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err2 := PreviewBytesSelected(ctx, sp, storage.ProviderS3, sel, 1, shortBudget)
+		assertDeadlineExceeded(t, "PreviewBytesSelected late empty GuardedHead", err2)
+
+		ldg, err := newInspectionLedger(storage.ProviderS3, storage.OpHeadLines, shortBudget)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err3 := selectedSize(ctx, sp, sel, ldg)
+		assertDeadlineExceeded(t, "selectedSize late empty GuardedHead", err3)
+	}
+
+	// 2. Late final EOF probe (delivers payload before deadline, then waits for cctx.Done() before returning io.EOF) must fail with LimitDeadline.
+	{
+		base := newGuardedMemProvider()
+		base.put("one.txt", []byte("x"), `"e1"`)
+		sp := &scriptedGuardedProvider{
+			guardedMemProvider: base,
+			readerFactory: func(cctx context.Context, data []byte) io.ReadCloser {
+				return io.NopCloser(&stepReader{
+					steps: []func([]byte) (int, error){
+						func(p []byte) (int, error) {
+							return copy(p, data), nil
+						},
+						func([]byte) (int, error) {
+							<-cctx.Done()
+							return 0, io.EOF
+						},
+					},
+				})
+			},
+		}
+		shortBudget := DefaultInspectionBudget()
+		shortBudget.WallTime = 40 * time.Millisecond
+
+		_, errEOF := PreviewBytes(ctx, sp, "one.txt", 1, shortBudget)
+		assertDeadlineExceeded(t, "PreviewBytes late EOF probe", errEOF)
+	}
+
+	// 3. Temporary (0, nil) zero-progress Read returns must be tolerated when valid bytes follow.
+	{
+		base := newGuardedMemProvider()
+		base.put("one.txt", []byte("z"), `"ez"`)
+		sp := &scriptedGuardedProvider{
+			guardedMemProvider: base,
+			readerFactory: func(_ context.Context, data []byte) io.ReadCloser {
+				return io.NopCloser(&stepReader{
+					steps: []func([]byte) (int, error){
+						func([]byte) (int, error) { return 0, nil },
+						func([]byte) (int, error) { return 0, nil },
+						func(p []byte) (int, error) { return copy(p, data), nil },
+						func([]byte) (int, error) { return 0, nil },
+						func([]byte) (int, error) { return 0, io.EOF },
+					},
+				})
+			},
+		}
+		prev, err := PreviewBytes(ctx, sp, "one.txt", 1, DefaultInspectionBudget())
+		if err != nil {
+			t.Fatalf("PreviewBytes after temporary (0, nil) reads failed: %v", err)
+		}
+		if string(prev.Bytes) != "z" || prev.ConsumedPayloadBytes != 1 {
+			t.Fatalf("unexpected preview after (0, nil) reads: %+v", prev)
+		}
+	}
+
+	// 4. Infinite (0, nil) reader terminates cleanly at WallTime with LimitDeadline.
+	{
+		base := newGuardedMemProvider()
+		base.put("stall.txt", []byte("z"), `"estall"`)
+		sp := &scriptedGuardedProvider{
+			guardedMemProvider: base,
+			readerFactory: func(cctx context.Context, _ []byte) io.ReadCloser {
+				return io.NopCloser(&infiniteZeroProgressReader{ctx: cctx})
+			},
+		}
+		shortBudget := DefaultInspectionBudget()
+		shortBudget.WallTime = 40 * time.Millisecond
+		_, errStall := PreviewBytes(ctx, sp, "stall.txt", 1, shortBudget)
+		assertDeadlineExceeded(t, "PreviewBytes infinite (0, nil) reader", errStall)
+	}
+}
+
+type infiniteZeroProgressReader struct {
+	ctx context.Context
+}
+
+func (r *infiniteZeroProgressReader) Read([]byte) (int, error) {
+	select {
+	case <-r.ctx.Done():
+		return 0, nil
+	case <-time.After(5 * time.Millisecond):
+		return 0, nil
+	}
+}

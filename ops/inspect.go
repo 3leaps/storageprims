@@ -235,6 +235,19 @@ func (l *inspectionLedger) checkDeadline() error {
 	return nil
 }
 
+func (l *inspectionLedger) checkPostCall(parent context.Context) error {
+	if err := l.checkDeadline(); err != nil {
+		return err
+	}
+	if parent != nil {
+		if pErr := parent.Err(); pErr != nil {
+			op := l.operation
+			return storage.NewIOError(&op, errors.New("inspection cancelled by caller context"))
+		}
+	}
+	return nil
+}
+
 func (l *inspectionLedger) callCtx(parent context.Context) (context.Context, context.CancelFunc, error) {
 	if parent == nil {
 		parent = context.Background()
@@ -299,6 +312,9 @@ func (l *inspectionLedger) releasePayload(n uint64) {
 }
 
 func (l *inspectionLedger) admitOutput(n uint64) error {
+	if err := l.checkDeadline(); err != nil {
+		return err
+	}
 	if n > math.MaxUint64-l.outputBytes {
 		return l.limitErr(storage.LimitOutputBytes, l.budget.OutputBytes, math.MaxUint64)
 	}
@@ -383,6 +399,9 @@ func PreviewBytes(
 	if err != nil {
 		return BytePreview{}, ledger.mapCallErr(ctx, err)
 	}
+	if err := ledger.checkPostCall(ctx); err != nil {
+		return BytePreview{}, err
+	}
 	if selectedReceipt.TotalSize != nil && *selectedReceipt.TotalSize == 0 {
 		return BytePreview{
 			Bytes:                []byte{},
@@ -429,6 +448,9 @@ func PreviewBytesSelected(
 	if err != nil {
 		return BytePreview{}, ledger.mapCallErr(ctx, err)
 	}
+	if err := ledger.checkPostCall(ctx); err != nil {
+		return BytePreview{}, err
+	}
 	if receipt.TotalSize != nil && *receipt.TotalSize == 0 {
 		return BytePreview{
 			Bytes:                []byte{},
@@ -452,6 +474,9 @@ func previewBytesSelectedWithLedger(
 		return BytePreview{}, err
 	}
 	if err := ledger.admitOutput(uint64(len(data))); err != nil {
+		return BytePreview{}, err
+	}
+	if err := ledger.checkPostCall(ctx); err != nil {
 		return BytePreview{}, err
 	}
 	var consumed uint64
@@ -495,6 +520,9 @@ func observeAndBind(
 	cancel()
 	if err != nil {
 		return storage.GuardedReadSelection{}, storage.SourceReceipt{}, ledger.mapCallErr(ctx, err)
+	}
+	if err := ledger.checkPostCall(ctx); err != nil {
+		return storage.GuardedReadSelection{}, storage.SourceReceipt{}, err
 	}
 	var selector storage.SourceSelector
 	switch {
@@ -555,6 +583,12 @@ func guardedRangeBytes(
 	if err != nil {
 		return nil, storage.SourceReceipt{}, ledger.mapCallErr(ctx, err)
 	}
+	if err := ledger.checkPostCall(ctx); err != nil {
+		if resp != nil && resp.Reader != nil {
+			_ = resp.Reader.Close()
+		}
+		return nil, storage.SourceReceipt{}, err
+	}
 	if resp == nil || resp.Reader == nil {
 		return nil, storage.SourceReceipt{}, invalidGuardedRangeResponse(ledger.operation, "guarded range response is missing reader")
 	}
@@ -577,16 +611,23 @@ func guardedRangeBytes(
 	out := make([]byte, 0, capacity)
 
 	for len(out) < capacity {
-		if err := ledger.checkDeadline(); err != nil {
+		if err := ledger.checkPostCall(ctx); err != nil {
 			return nil, storage.SourceReceipt{}, err
 		}
 		allowed := min(capacity-len(out), len(scratch))
 		n, rerr := resp.Reader.Read(scratch[:allowed])
+		if n < 0 {
+			op := ledger.operation
+			return nil, storage.SourceReceipt{}, storage.NewIOError(&op, errors.New("guarded range body read failed"))
+		}
 		if n > 0 {
 			out = append(out, scratch[:n]...)
 		}
 		if rerr != nil {
 			if errors.Is(rerr, io.EOF) {
+				if err := ledger.checkPostCall(ctx); err != nil {
+					return nil, storage.SourceReceipt{}, err
+				}
 				if len(out) < capacity {
 					op := ledger.operation
 					return nil, storage.SourceReceipt{}, storage.NewIOError(
@@ -604,21 +645,24 @@ func guardedRangeBytes(
 			op := ledger.operation
 			return nil, storage.SourceReceipt{}, storage.NewIOError(&op, errors.New("guarded range body read failed"))
 		}
+		if err := ledger.checkPostCall(ctx); err != nil {
+			return nil, storage.SourceReceipt{}, err
+		}
 		if n == 0 {
-			op := ledger.operation
-			return nil, storage.SourceReceipt{}, storage.NewIOError(
-				&op,
-				fmt.Errorf("%w: guarded range body ended before its validated window", io.ErrUnexpectedEOF),
-			)
+			continue
 		}
 	}
 
 	var eofProbe [1]byte
 	for {
-		if err := ledger.checkDeadline(); err != nil {
+		if err := ledger.checkPostCall(ctx); err != nil {
 			return nil, storage.SourceReceipt{}, err
 		}
 		extra, perr := resp.Reader.Read(eofProbe[:])
+		if extra < 0 {
+			op := ledger.operation
+			return nil, storage.SourceReceipt{}, storage.NewIOError(&op, errors.New("guarded range EOF check failed"))
+		}
 		if extra > 0 {
 			return nil, storage.SourceReceipt{}, invalidGuardedRangeResponse(
 				ledger.operation,
@@ -626,6 +670,9 @@ func guardedRangeBytes(
 			)
 		}
 		if errors.Is(perr, io.EOF) {
+			if err := ledger.checkPostCall(ctx); err != nil {
+				return nil, storage.SourceReceipt{}, err
+			}
 			break
 		}
 		if perr != nil {
@@ -637,10 +684,16 @@ func guardedRangeBytes(
 			op := ledger.operation
 			return nil, storage.SourceReceipt{}, storage.NewIOError(&op, errors.New("guarded range EOF check failed"))
 		}
+		if err := ledger.checkPostCall(ctx); err != nil {
+			return nil, storage.SourceReceipt{}, err
+		}
 	}
 
 	if reserved > returnedLen {
 		ledger.releasePayload(reserved - returnedLen)
+	}
+	if err := ledger.checkPostCall(ctx); err != nil {
+		return nil, storage.SourceReceipt{}, err
 	}
 	return out, resp.Receipt, nil
 }
@@ -729,6 +782,9 @@ func selectedSize(
 	cancel()
 	if err != nil {
 		return 0, ledger.mapCallErr(ctx, err)
+	}
+	if err := ledger.checkPostCall(ctx); err != nil {
+		return 0, err
 	}
 	if receipt.TotalSize == nil {
 		op := ledger.operation
@@ -894,6 +950,9 @@ func HeadLinesWithOptions(
 		if err := applyLineOutputBudget(ledger, probeLines); err != nil {
 			return LineResult{}, err
 		}
+		if err := ledger.checkPostCall(ctx); err != nil {
+			return LineResult{}, err
+		}
 		return buildLineResult(probeLines, size, ReadStrategyForwardStream), nil
 	}
 	length := min(size, ledger.budget.PendingLineBytes, ledger.budget.PayloadBytes)
@@ -913,6 +972,9 @@ func HeadLinesWithOptions(
 		return LineResult{}, ledger.limitErr(storage.LimitPendingLineBytes, ledger.budget.PendingLineBytes, length)
 	}
 	if err := applyLineOutputBudget(ledger, selected); err != nil {
+		return LineResult{}, err
+	}
+	if err := ledger.checkPostCall(ctx); err != nil {
 		return LineResult{}, err
 	}
 	return buildLineResult(selected, size, ReadStrategyForwardStream), nil
@@ -1014,6 +1076,9 @@ func TailLinesWithOptions(
 	if err := applyLineOutputBudget(ledger, selected); err != nil {
 		return LineResult{}, err
 	}
+	if err := ledger.checkPostCall(ctx); err != nil {
+		return LineResult{}, err
+	}
 	strategy := ReadStrategyRangeBackward
 	if options.ForceStream {
 		strategy = ReadStrategyForwardStream
@@ -1108,6 +1173,9 @@ func MidLinesWithOptions(
 	if err := applyLineOutputBudget(ledger, selected); err != nil {
 		return LineResult{}, err
 	}
+	if err := ledger.checkPostCall(ctx); err != nil {
+		return LineResult{}, err
+	}
 	strategy := ReadStrategyRangeMidpoint
 	if options.ForceStream {
 		strategy = ReadStrategyForwardStream
@@ -1160,7 +1228,14 @@ func CountLines(ctx context.Context, provider storage.Provider, key string) (uin
 	if err := rejectBinaryPrefix(data, provider.ProviderKind(), op); err != nil {
 		return 0, err
 	}
-	return countLinesBounded(data, provider.ProviderKind(), op)
+	cnt, err := countLinesBounded(data, provider.ProviderKind(), op)
+	if err != nil {
+		return 0, err
+	}
+	if err := ledger.checkPostCall(ctx); err != nil {
+		return 0, err
+	}
+	return cnt, nil
 }
 
 func applyLineOutputBudget(ledger *inspectionLedger, lines []parsedLine) error {
