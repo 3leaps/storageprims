@@ -1,6 +1,6 @@
 # ADR-0005: Profile B Pure-Go Twin and S3 Transport Architecture
 
-> **Status**: Proposed
+> **Status**: Accepted
 > **Date**: 2026-11-30
 > **Authors**: devlead, entarch, cxotech, secrev
 > **Supersedes in part**: [ADR-0002](ADR-0002-crate-structure-and-library-first-adapter-boundaries.md) (retires the Go `cgo` binding path and replaces FFI-routed TypeScript/Python adapter layers with direct `napi-rs` and `PyO3`/`maturin` bindings over the Rust workspace crates; [ADR-0003](ADR-0003-ffi-design-for-metadata-and-streaming-data-plane.md) remains authoritative for the retained Unix/POSIX C ABI extension)

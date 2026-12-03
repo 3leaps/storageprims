@@ -13,7 +13,7 @@ stable `platforms` job requires all five matrix cells to pass.
 | `fast`           | every push/PR | digest-pinned Linux quality runner: format, lint, API/leaf boundaries, tests, crosscheck, version, and dependency policy |
 | `platform-smoke` | every push/PR | Five-host native Rust/Go checks, tests, cross-language conformance, and builds; Windows excludes the POSIX FFI member    |
 | `platforms`      | every push/PR | stable required aggregate that fails unless all five native matrix cells pass                                            |
-| `integration-s3` | every push/PR | required S3 behavior against LocalStack                                                                                  |
+| `integration-s3` | every push/PR | required Rust and pure-Go S3 and ops-relay behavior against LocalStack                                                   |
 | `publish-check`  | every push/PR | required packaging and verification of every publishable workspace crate without publishing                              |
 
 The publish check creates and verifies an archive for every crate in

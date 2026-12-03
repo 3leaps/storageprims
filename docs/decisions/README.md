@@ -14,7 +14,7 @@ records for storageprims.
 | ADR-0002 | Arch     | [Crate Structure and Library-First Adapter Boundaries](ADR-0002-crate-structure-and-library-first-adapter-boundaries.md)                     | Approved            | 2026-03-16 |
 | ADR-0003 | Arch     | [FFI Design for Metadata and Streaming Data Plane](ADR-0003-ffi-design-for-metadata-and-streaming-data-plane.md)                             | Approved            | 2026-03-16 |
 | ADR-0004 | Arch     | [Error Taxonomy and Cross-Provider Mapping](ADR-0004-error-taxonomy-and-cross-provider-mapping.md)                                           | Proposed            | 2026-03-16 |
-| ADR-0005 | Arch     | [Profile B Pure-Go Twin and S3 Transport Architecture](ADR-0005-profile-b-pure-go-twin-and-s3-transport.md)                                  | Proposed            | 2026-11-30 |
+| ADR-0005 | Arch     | [Profile B Pure-Go Twin and S3 Transport Architecture](ADR-0005-profile-b-pure-go-twin-and-s3-transport.md)                                  | Accepted            | 2026-11-30 |
 | DDR-0003 | Design   | [List Pagination Semantics and Continuation-Token Contract](DDR-0003-list-pagination-semantics-and-continuation-token-contract.md)           | Approved            | 2026-03-16 |
 | DDR-0004 | Design   | [Optional Capability Model](DDR-0004-optional-capability-model.md)                                                                           | Accepted-as-amended | 2026-03-16 |
 | DDR-0008 | Design   | [Source-Guarded Read Contract](DDR-0008-source-guarded-read-contract.md)                                                                     | Accepted            | 2026-09-21 |
@@ -37,14 +37,15 @@ records for storageprims.
 
 ## Current Implementation Snapshot
 
-| Area                | Current state                                                                                              |
-| ------------------- | ---------------------------------------------------------------------------------------------------------- |
-| Providers           | S3 / S3-compatible and rooted local filesystem (Rust) implemented; GCS and Azure Blob planned              |
-| Rust workspace      | Core contracts, line/relay operations, S3 provider, and local filesystem provider implemented              |
-| FFI                 | C ABI implemented on Unix/POSIX (S3) as a Rust-only extension; Windows FFI and local FFI not exposed       |
-| Bindings and CLI    | Profile B pure-Go twin (`CGO_ENABLED=0`), TypeScript (`napi-rs`), Python (`PyO3/maturin`), and CLI planned |
-| Optional operations | Conditional put, guarded read (S3), receipt/admitted relay hooks, and Rust delimiter listing implemented   |
-| Error detail        | Canonical classes and coarse FFI codes/messages implemented; structured FFI inspection context implemented |
+| Area                | Current state                                                                                                   |
+| ------------------- | --------------------------------------------------------------------------------------------------------------- |
+| Providers           | S3 / S3-compatible and rooted local filesystem implemented in Rust and pure Go; GCS and Azure Blob planned      |
+| Rust workspace      | Core contracts, line/relay operations, S3 provider, and local filesystem provider implemented                   |
+| Pure-Go twin        | `storage/`, `local/`, `s3/`, and `ops/` (`CGO_ENABLED=0`) implemented and conformance-checked against Rust      |
+| FFI                 | C ABI implemented on Unix/POSIX (S3) as a Rust-only extension; Windows FFI and local FFI not exposed            |
+| Bindings and CLI    | TypeScript (`napi-rs`), Python (`PyO3/maturin`), and CLI planned                                                |
+| Optional operations | Conditional put, guarded read (S3), receipt/admitted relay hooks, and delimiter listing implemented (Rust + Go) |
+| Error detail        | Canonical classes and coarse FFI codes/messages implemented; structured FFI inspection context implemented      |
 
 ## Near-Term Activity Map
 

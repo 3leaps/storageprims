@@ -59,7 +59,7 @@ jobs:
         run: |
           set -euo pipefail
           cargo fmt --all -- --check
-          test -z "$(gofmt -l storage local internal)"
+          test -z "$(gofmt -l storage local s3 ops internal)"
           goneat format --check --quiet
       - name: YAML and workflow lint
         run: |
@@ -175,10 +175,20 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
+      - name: Install Go
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16  # v6
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: false
       - name: Install Rust 1.94.1
         uses: dtolnay/rust-toolchain@6c977a6ca4077a0ceb28ffbe03f59d46e9ac8772  # v1
         with:
           toolchain: 1.94.1
+      - name: Verify Go module graph
+        run: |
+          set -euo pipefail
+          GOENV=off GOWORK=off GOFLAGS="" CGO_ENABLED=0 go mod download
+          GOENV=off GOWORK=off GOFLAGS="" CGO_ENABLED=0 go mod verify
       - name: Install cargo-nextest
         uses: taiki-e/install-action@d438492cf8a250514fa2d34b30bc3c0dc37c65ff  # v2.87.8
         with:
@@ -196,7 +206,7 @@ jobs:
           done
           echo "LocalStack failed to become healthy"
           exit 1
-      - name: Run S3 integration tests
+      - name: Run S3 integration tests (Rust and Go)
         env:
           STORAGEPRIMS_S3_TEST_ENDPOINT: http://127.0.0.1:4566
           AWS_ACCESS_KEY_ID: test
@@ -204,8 +214,12 @@ jobs:
           AWS_REGION: us-east-1
           AWS_REQUEST_CHECKSUM_CALCULATION: when_required
           AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
-        run: cargo nextest run -p storageprims-s3 --features integration --test integration_s3
-      - name: Run ops relay integration tests
+        run: |
+          set -euo pipefail
+          cargo nextest run -p storageprims-s3 --features integration --test integration_s3
+          GOENV=off GOWORK=off GOFLAGS="" CGO_ENABLED=0 \
+            go test -mod=readonly -tags=integration -count=1 -run '^TestIntegrationS3' ./s3
+      - name: Run ops relay integration tests (Rust and Go)
         env:
           STORAGEPRIMS_S3_TEST_ENDPOINT: http://127.0.0.1:4566
           AWS_ACCESS_KEY_ID: test
@@ -213,7 +227,11 @@ jobs:
           AWS_REGION: us-east-1
           AWS_REQUEST_CHECKSUM_CALCULATION: when_required
           AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
-        run: cargo nextest run -p storageprims-ops --features integration --test integration_relay
+        run: |
+          set -euo pipefail
+          cargo nextest run -p storageprims-ops --features integration --test integration_relay
+          GOENV=off GOWORK=off GOFLAGS="" CGO_ENABLED=0 \
+            go test -mod=readonly -tags=integration -count=1 -run '^TestIntegrationRelay' ./s3
       - name: Stop LocalStack
         if: always()
         run: docker compose -f docker-compose.localstack.yml down -v

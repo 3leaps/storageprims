@@ -6,7 +6,11 @@
 #    `conformance/core/v1/uri-and-selectors.json` and requires byte-identical JSONL output.
 # 3. Grades both Rust (`storageprims-local`) and Go (`local/`) against
 #    `conformance/local/v1/scenarios.json` and requires byte-identical JSONL output.
-# 4. Materializes seeded directory hierarchies (including reserved temporary
+# 4. Grades both Rust (`storageprims-s3`) and Go (`s3/`) against
+#    `conformance/s3/v1/scenarios.json` and requires byte-identical JSONL output.
+# 5. Grades both Rust (`storageprims-ops`) and Go (`ops/`) against
+#    `conformance/ops/v1/scenarios.json` and requires byte-identical JSONL output.
+# 6. Materializes seeded directory hierarchies (including reserved temporary
 #    aliases, empty directories, UTF-8 accents, and mixed-case prefixes) and
 #    verifies byte-for-byte agreement between Rust `local_diff_driver` and Go `localdiff`.
 set -euo pipefail
@@ -67,6 +71,38 @@ fi
 if ! cmp -s "${work}/rust.local.jsonl" "${work}/go.local.jsonl"; then
 	echo "crosscheck: local conformance results differ (rust vs go):" >&2
 	diff -u "${work}/rust.local.jsonl" "${work}/go.local.jsonl" | head -n 40 >&2
+	exit 1
+fi
+
+run_step rust-s3 env STORAGEPRIMS_CONFORMANCE_OUT="${work}/rust.s3.jsonl" \
+	cargo test --locked -p storageprims-s3 --test conformance_vectors s3_conformance_vectors || status=1
+run_step go-s3 env GOENV=off GOWORK=off GOFLAGS="" CGO_ENABLED=0 \
+	STORAGEPRIMS_CONFORMANCE_OUT="${work}/go.s3.jsonl" \
+	go test -mod=readonly -count=1 -run '^TestS3ConformanceVectors$' ./s3 || status=1
+
+if [ ! -s "${work}/rust.s3.jsonl" ] || [ ! -s "${work}/go.s3.jsonl" ]; then
+	echo "crosscheck: s3 conformance produced empty output" >&2
+	exit 1
+fi
+if ! cmp -s "${work}/rust.s3.jsonl" "${work}/go.s3.jsonl"; then
+	echo "crosscheck: s3 conformance results differ (rust vs go):" >&2
+	diff -u "${work}/rust.s3.jsonl" "${work}/go.s3.jsonl" | head -n 40 >&2
+	exit 1
+fi
+
+run_step rust-ops env STORAGEPRIMS_CONFORMANCE_OUT="${work}/rust.ops.jsonl" \
+	cargo test --locked -p storageprims-ops --test conformance_vectors ops_conformance_vectors || status=1
+run_step go-ops env GOENV=off GOWORK=off GOFLAGS="" CGO_ENABLED=0 \
+	STORAGEPRIMS_CONFORMANCE_OUT="${work}/go.ops.jsonl" \
+	go test -mod=readonly -count=1 -run '^TestOpsConformanceVectors$' ./ops || status=1
+
+if [ ! -s "${work}/rust.ops.jsonl" ] || [ ! -s "${work}/go.ops.jsonl" ]; then
+	echo "crosscheck: ops conformance produced empty output" >&2
+	exit 1
+fi
+if ! cmp -s "${work}/rust.ops.jsonl" "${work}/go.ops.jsonl"; then
+	echo "crosscheck: ops conformance results differ (rust vs go):" >&2
+	diff -u "${work}/rust.ops.jsonl" "${work}/go.ops.jsonl" | head -n 40 >&2
 	exit 1
 fi
 
@@ -136,4 +172,6 @@ done
 
 core_count="$(wc -l <"${work}/rust.core.jsonl" | tr -d ' ')"
 local_count="$(wc -l <"${work}/rust.local.jsonl" | tr -d ' ')"
-echo "[ok] crosscheck: Rust and Go agree (${core_count} core vectors, ${local_count} local scenario steps, seeds: ${seeds})"
+s3_count="$(wc -l <"${work}/rust.s3.jsonl" | tr -d ' ')"
+ops_count="$(wc -l <"${work}/rust.ops.jsonl" | tr -d ' ')"
+echo "[ok] crosscheck: Rust and Go agree (${core_count} core, ${local_count} local, ${s3_count} s3, ${ops_count} ops steps, seeds: ${seeds})"

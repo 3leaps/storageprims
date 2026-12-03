@@ -49,6 +49,20 @@ if "${tmp}/scripts/api-scan.sh" >/dev/null 2>&1; then
 fi
 rm -f "${tmp}/local/leak.go"
 
+# Negative control 1b: Go s3 package exposing AWS SDK v2 type must fail.
+mkdir -p "${tmp}/s3"
+cat >"${tmp}/s3/leak.go" <<'EOF'
+package s3
+import "github.com/aws/aws-sdk-go-v2/aws"
+func LeakAWSConfig() aws.Config { return aws.Config{} }
+EOF
+
+if "${tmp}/scripts/api-scan.sh" >/dev/null 2>&1; then
+	echo "api-scan.test: expected Go AWS SDK v2 leak from s3/ to fail" >&2
+	exit 1
+fi
+rm -rf "${tmp}/s3"
+
 # Negative control 2: Rust public signature naming a sibling *prims crate must fail.
 cat >"${tmp}/crates/demo/src/lib.rs" <<'EOF'
 pub fn bad(v: canonprims_json::Value) -> usize { 0 }

@@ -1,0 +1,554 @@
+{
+  "schema_version": 1,
+  "config_cases": [
+    {
+      "id": "cfg-valid-inline-static",
+      "config": {
+        "provider": "s3",
+        "target": {
+          "authority": null,
+          "container": "alpha-bucket",
+          "root_prefix": "/team/sub/",
+          "region": "us-east-1",
+          "endpoint": "http://127.0.0.1:9",
+          "force_path_style": true
+        },
+        "credentials": {
+          "mode": "inline_static",
+          "values": {
+            "AWS_ACCESS_KEY_ID": "akid",
+            "AWS_SECRET_ACCESS_KEY": "secret"
+          }
+        }
+      },
+      "ok": true,
+      "expect_bucket": "alpha-bucket",
+      "expect_root_prefix": "team/sub"
+    },
+    {
+      "id": "cfg-valid-from-uri",
+      "uri": "s3://uri-bucket/uri-root/",
+      "config": {
+        "provider": "s3",
+        "target": {
+          "authority": null,
+          "container": null,
+          "root_prefix": null,
+          "region": "us-east-1",
+          "endpoint": "http://127.0.0.1:9",
+          "force_path_style": true
+        },
+        "credentials": {
+          "mode": "inline_static",
+          "values": {
+            "access_key": "akid",
+            "secret_key": "secret"
+          }
+        }
+      },
+      "ok": true,
+      "expect_bucket": "uri-bucket",
+      "expect_root_prefix": "uri-root"
+    },
+    {
+      "id": "cfg-reject-credentials-file-empty",
+      "config": {
+        "provider": "s3",
+        "target": {
+          "authority": null,
+          "container": "alpha-bucket",
+          "root_prefix": null,
+          "region": "us-east-1",
+          "endpoint": "http://127.0.0.1:9",
+          "force_path_style": true
+        },
+        "credentials": {
+          "mode": "credentials_file",
+          "path": ""
+        }
+      },
+      "ok": false,
+      "expect_err_kind": "invalid_argument",
+      "expect_err_arg": "credentials.mode"
+    },
+    {
+      "id": "cfg-reject-credentials-file-path",
+      "config": {
+        "provider": "s3",
+        "target": {
+          "authority": null,
+          "container": "alpha-bucket",
+          "root_prefix": null,
+          "region": "us-east-1",
+          "endpoint": "http://127.0.0.1:9",
+          "force_path_style": true
+        },
+        "credentials": {
+          "mode": "credentials_file",
+          "path": "/secret/path/credentials"
+        }
+      },
+      "ok": false,
+      "expect_err_kind": "invalid_argument",
+      "expect_err_arg": "credentials.mode"
+    },
+    {
+      "id": "cfg-reject-profile-empty",
+      "config": {
+        "provider": "s3",
+        "target": {
+          "authority": null,
+          "container": "alpha-bucket",
+          "root_prefix": null,
+          "region": "us-east-1",
+          "endpoint": "http://127.0.0.1:9",
+          "force_path_style": true
+        },
+        "credentials": {
+          "mode": "profile",
+          "name": ""
+        }
+      },
+      "ok": false,
+      "expect_err_kind": "invalid_argument",
+      "expect_err_arg": "credentials.name"
+    },
+    {
+      "id": "cfg-reject-profile-whitespace",
+      "config": {
+        "provider": "s3",
+        "target": {
+          "authority": null,
+          "container": "alpha-bucket",
+          "root_prefix": null,
+          "region": "us-east-1",
+          "endpoint": "http://127.0.0.1:9",
+          "force_path_style": true
+        },
+        "credentials": {
+          "mode": "profile",
+          "name": "   "
+        }
+      },
+      "ok": false,
+      "expect_err_kind": "invalid_argument",
+      "expect_err_arg": "credentials.name"
+    },
+    {
+      "id": "cfg-reject-profile-control-char",
+      "config": {
+        "provider": "s3",
+        "target": {
+          "authority": null,
+          "container": "alpha-bucket",
+          "root_prefix": null,
+          "region": "us-east-1",
+          "endpoint": "http://127.0.0.1:9",
+          "force_path_style": true
+        },
+        "credentials": {
+          "mode": "profile",
+          "name": "bad\nprofile"
+        }
+      },
+      "ok": false,
+      "expect_err_kind": "invalid_argument",
+      "expect_err_arg": "credentials.name"
+    },
+    {
+      "id": "cfg-reject-missing-access-key",
+      "config": {
+        "provider": "s3",
+        "target": {
+          "authority": null,
+          "container": "alpha-bucket",
+          "root_prefix": null,
+          "region": "us-east-1",
+          "endpoint": "http://127.0.0.1:9",
+          "force_path_style": true
+        },
+        "credentials": {
+          "mode": "inline_static",
+          "values": {
+            "AWS_SECRET_ACCESS_KEY": "secret-only"
+          }
+        }
+      },
+      "ok": false,
+      "expect_err_kind": "invalid_argument",
+      "expect_err_arg": "AWS_ACCESS_KEY_ID|AWS_ACCESS_KEY|access_key_id|access_key"
+    },
+    {
+      "id": "cfg-reject-missing-container",
+      "config": {
+        "provider": "s3",
+        "target": {
+          "authority": null,
+          "container": null,
+          "root_prefix": null,
+          "region": "us-east-1",
+          "endpoint": "http://127.0.0.1:9",
+          "force_path_style": true
+        },
+        "credentials": {
+          "mode": "inline_static",
+          "values": {
+            "AWS_ACCESS_KEY_ID": "akid",
+            "AWS_SECRET_ACCESS_KEY": "secret"
+          }
+        }
+      },
+      "ok": false,
+      "expect_err_kind": "invalid_argument",
+      "expect_err_arg": "target.container"
+    },
+    {
+      "id": "cfg-reject-dual-root-prefix",
+      "uri": "s3://uri-bucket/root-a",
+      "config": {
+        "provider": "s3",
+        "target": {
+          "authority": null,
+          "container": null,
+          "root_prefix": "root-b",
+          "region": "us-east-1",
+          "endpoint": "http://127.0.0.1:9",
+          "force_path_style": true
+        },
+        "credentials": {
+          "mode": "inline_static",
+          "values": {
+            "AWS_ACCESS_KEY_ID": "akid",
+            "AWS_SECRET_ACCESS_KEY": "secret"
+          }
+        }
+      },
+      "ok": false,
+      "expect_err_kind": "invalid_argument",
+      "expect_err_arg": "target.root_prefix"
+    }
+  ],
+  "admission_cases": [
+    {
+      "id": "admit-zero-bytes",
+      "key": "obj.bin",
+      "options": {
+        "content_length": 0,
+        "content_type": null
+      },
+      "ok": true
+    },
+    {
+      "id": "admit-exact-5gib",
+      "key": "obj.bin",
+      "options": {
+        "content_length": 5368709120,
+        "content_type": "application/octet-stream"
+      },
+      "ok": true
+    },
+    {
+      "id": "admit-over-5gib",
+      "key": "obj.bin",
+      "options": {
+        "content_length": 5368709121,
+        "content_type": null
+      },
+      "ok": false,
+      "expect_ext_kind": "length_limit"
+    },
+    {
+      "id": "admit-missing-length",
+      "key": "obj.bin",
+      "options": {
+        "content_length": null,
+        "content_type": null
+      },
+      "ok": false,
+      "expect_ext_kind": "length_required"
+    },
+    {
+      "id": "admit-empty-key",
+      "key": "///",
+      "options": {
+        "content_length": 1,
+        "content_type": null
+      },
+      "ok": false,
+      "expect_ext_kind": "invalid_request"
+    },
+    {
+      "id": "admit-must-not-exist",
+      "key": "obj.bin",
+      "options": {
+        "content_length": 4,
+        "content_type": null,
+        "precondition": {
+          "mode": "must_not_exist"
+        }
+      },
+      "ok": true
+    },
+    {
+      "id": "admit-match-strong",
+      "key": "obj.bin",
+      "options": {
+        "content_length": 4,
+        "content_type": null,
+        "precondition": {
+          "mode": "match",
+          "token": "\"etag-1\""
+        }
+      },
+      "ok": true
+    },
+    {
+      "id": "admit-match-weak",
+      "key": "obj.bin",
+      "options": {
+        "content_length": 4,
+        "content_type": null,
+        "precondition": {
+          "mode": "match",
+          "token": "W/\"weak-1\""
+        }
+      },
+      "ok": true
+    },
+    {
+      "id": "admit-match-empty-rejected",
+      "key": "obj.bin",
+      "options": {
+        "content_length": 4,
+        "content_type": null,
+        "precondition": {
+          "mode": "match",
+          "token": ""
+        }
+      },
+      "ok": false,
+      "expect_ext_kind": "invalid_request"
+    },
+    {
+      "id": "admit-match-unquoted-rejected",
+      "key": "obj.bin",
+      "options": {
+        "content_length": 4,
+        "content_type": null,
+        "precondition": {
+          "mode": "match",
+          "token": "etag-without-quotes"
+        }
+      },
+      "ok": false,
+      "expect_ext_kind": "invalid_request"
+    },
+    {
+      "id": "admit-non-ascii-content-type",
+      "key": "obj.bin",
+      "options": {
+        "content_length": 4,
+        "content_type": "text/é"
+      },
+      "ok": false,
+      "expect_ext_kind": "invalid_request"
+    },
+    {
+      "id": "admit-duplicate-case-metadata",
+      "key": "obj.bin",
+      "options": {
+        "content_length": 4,
+        "content_type": null,
+        "metadata": {
+          "Alpha": "1",
+          "alpha": "2"
+        }
+      },
+      "ok": false,
+      "expect_ext_kind": "invalid_request"
+    }
+  ],
+  "http_put_cases": [
+    {
+      "id": "put-200-must-not-exist",
+      "key": "nested/doc.txt",
+      "content_length": 5,
+      "body_utf8": "hello",
+      "precondition": {
+        "mode": "must_not_exist"
+      },
+      "http_status": 200,
+      "etag": "\"etag-ok\"",
+      "ok": true,
+      "expect_attempts": 1
+    },
+    {
+      "id": "put-412-must-not-exist",
+      "key": "nested/doc.txt",
+      "content_length": 5,
+      "body_utf8": "hello",
+      "precondition": {
+        "mode": "must_not_exist"
+      },
+      "http_status": 412,
+      "xml_code": "PreconditionFailed",
+      "ok": false,
+      "expect_attempts": 1,
+      "expect_commit": "not_committed",
+      "expect_ext_kind": "provider",
+      "expect_cause_kind": "conflict",
+      "expect_conflict_kind": "already_exists"
+    },
+    {
+      "id": "put-412-match",
+      "key": "nested/doc.txt",
+      "content_length": 5,
+      "body_utf8": "hello",
+      "precondition": {
+        "mode": "match",
+        "token": "\"stale\""
+      },
+      "http_status": 412,
+      "xml_code": "PreconditionFailed",
+      "ok": false,
+      "expect_attempts": 1,
+      "expect_commit": "not_committed",
+      "expect_ext_kind": "provider",
+      "expect_cause_kind": "conflict",
+      "expect_conflict_kind": "token_mismatch"
+    },
+    {
+      "id": "put-409-conditional-conflict",
+      "key": "nested/doc.txt",
+      "content_length": 5,
+      "body_utf8": "hello",
+      "precondition": {
+        "mode": "must_not_exist"
+      },
+      "http_status": 409,
+      "xml_code": "ConditionalRequestConflict",
+      "ok": false,
+      "expect_attempts": 1,
+      "expect_commit": "not_committed",
+      "expect_ext_kind": "provider",
+      "expect_cause_kind": "conflict",
+      "expect_conflict_kind": "other"
+    },
+    {
+      "id": "put-500-single-attempt-unknown",
+      "key": "nested/doc.txt",
+      "content_length": 5,
+      "body_utf8": "hello",
+      "precondition": {
+        "mode": "must_not_exist"
+      },
+      "http_status": 500,
+      "xml_code": "InternalError",
+      "ok": false,
+      "expect_attempts": 1,
+      "expect_commit": "unknown",
+      "expect_ext_kind": "provider",
+      "expect_cause_kind": "other"
+    },
+    {
+      "id": "put-408-single-attempt-unknown",
+      "key": "nested/doc.txt",
+      "content_length": 5,
+      "body_utf8": "hello",
+      "precondition": {
+        "mode": "none"
+      },
+      "http_status": 408,
+      "xml_code": "RequestTimeout",
+      "ok": false,
+      "expect_attempts": 1,
+      "expect_commit": "unknown",
+      "expect_ext_kind": "provider",
+      "expect_cause_kind": "other"
+    },
+    {
+      "id": "put-403-access-denied",
+      "key": "nested/doc.txt",
+      "content_length": 5,
+      "body_utf8": "hello",
+      "precondition": {
+        "mode": "none"
+      },
+      "http_status": 403,
+      "xml_code": "AccessDenied",
+      "ok": false,
+      "expect_attempts": 1,
+      "expect_commit": "not_committed",
+      "expect_ext_kind": "provider",
+      "expect_cause_kind": "access_denied"
+    },
+    {
+      "id": "put-zero-overlong-not-started",
+      "key": "nested/doc.txt",
+      "content_length": 0,
+      "body_utf8": "x",
+      "precondition": {
+        "mode": "none"
+      },
+      "http_status": 200,
+      "ok": false,
+      "expect_attempts": 0,
+      "expect_commit": "not_started",
+      "expect_ext_kind": "invalid_request",
+      "expect_cause_kind": "invalid_argument"
+    }
+  ],
+  "http_read_cases": [
+    {
+      "id": "read-200-coherent-metadata",
+      "key": "doc.json",
+      "http_status": 200,
+      "etag": "\"e1\"",
+      "version_id": "v1",
+      "content_type": "application/json",
+      "meta_owner": "echo",
+      "missing_meta": "0",
+      "body_utf8": "{\"ok\":true}",
+      "ok": true,
+      "expect_enforcement": "unguarded",
+      "expect_user_meta_available": true
+    },
+    {
+      "id": "read-200-missing-meta-unavailable",
+      "key": "doc.json",
+      "http_status": 200,
+      "etag": "\"e1\"",
+      "content_type": "text/plain",
+      "missing_meta": "2",
+      "body_utf8": "hi",
+      "ok": true,
+      "expect_enforcement": "unguarded",
+      "expect_user_meta_available": false
+    },
+    {
+      "id": "read-405-delete-marker-not-found",
+      "key": "deleted.txt",
+      "http_status": 405,
+      "delete_marker": "true",
+      "ok": false,
+      "expect_cause_kind": "not_found"
+    },
+    {
+      "id": "read-405-plain-other",
+      "key": "deleted.txt",
+      "http_status": 405,
+      "ok": false,
+      "expect_cause_kind": "other"
+    },
+    {
+      "id": "read-412-guarded-validator-mismatch",
+      "key": "doc.json",
+      "guarded_validator": "\"expected-etag\"",
+      "http_status": 412,
+      "xml_code": "PreconditionFailed",
+      "ok": false,
+      "expect_cause_kind": "conflict",
+      "expect_conflict_kind": "token_mismatch"
+    }
+  ]
+}

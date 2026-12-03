@@ -1,0 +1,282 @@
+{
+  "schema_version": 1,
+  "budget_cases": [
+    {
+      "id": "budget-min-valid",
+      "max_payload_bytes": 0,
+      "buffer_bytes": 1,
+      "timeout_ms": 1,
+      "ok": true
+    },
+    {
+      "id": "budget-large-valid",
+      "max_payload_bytes": 1073741824,
+      "buffer_bytes": 1048576,
+      "timeout_ms": 5000,
+      "ok": true
+    },
+    {
+      "id": "budget-zero-buffer",
+      "max_payload_bytes": 10,
+      "buffer_bytes": 0,
+      "timeout_ms": 1000,
+      "ok": false
+    },
+    {
+      "id": "budget-over-buffer",
+      "max_payload_bytes": 10,
+      "buffer_bytes": 1048577,
+      "timeout_ms": 1000,
+      "ok": false
+    },
+    {
+      "id": "budget-zero-timeout",
+      "max_payload_bytes": 10,
+      "buffer_bytes": 64,
+      "timeout_ms": 0,
+      "ok": false
+    }
+  ],
+  "local_relay_cases": [
+    {
+      "id": "relay-local-zero-byte",
+      "seed_key": "src/empty.bin",
+      "seed_utf8": "",
+      "source_key": "src/empty.bin",
+      "destination_key": "dst/empty.bin",
+      "precondition": {
+        "mode": "must_not_exist"
+      },
+      "metadata_policy": "none",
+      "max_payload_bytes": 64,
+      "buffer_bytes": 4,
+      "ok": true,
+      "expect_consumed": 0,
+      "expect_delivered": 0
+    },
+    {
+      "id": "relay-local-multi-chunk",
+      "seed_key": "src/report.txt",
+      "seed_utf8": "0123456789abcdef0123456789",
+      "source_key": "src/report.txt",
+      "destination_key": "dst/report.txt",
+      "precondition": {
+        "mode": "must_not_exist"
+      },
+      "metadata_policy": "none",
+      "max_payload_bytes": 64,
+      "buffer_bytes": 5,
+      "ok": true,
+      "expect_consumed": 26,
+      "expect_delivered": 26
+    },
+    {
+      "id": "relay-local-duplicate-conflict",
+      "seed_key": "src/a.txt",
+      "seed_utf8": "alpha",
+      "preseed_dst_key": "dst/a.txt",
+      "preseed_dst_utf8": "existing",
+      "source_key": "src/a.txt",
+      "destination_key": "dst/a.txt",
+      "precondition": {
+        "mode": "must_not_exist"
+      },
+      "metadata_policy": "none",
+      "max_payload_bytes": 64,
+      "buffer_bytes": 4,
+      "ok": false,
+      "expect_failure_kind": "destination",
+      "expect_commit": "not_committed",
+      "expect_ext_kind": "provider",
+      "expect_cause_kind": "conflict",
+      "expect_conflict_kind": "already_exists"
+    },
+    {
+      "id": "relay-local-unsupported-metadata",
+      "seed_key": "src/a.txt",
+      "seed_utf8": "alpha",
+      "source_key": "src/a.txt",
+      "destination_key": "dst/never.txt",
+      "precondition": {
+        "mode": "none"
+      },
+      "metadata_policy": "content_type_only",
+      "max_payload_bytes": 64,
+      "buffer_bytes": 4,
+      "ok": false,
+      "expect_failure_kind": "admission",
+      "expect_commit": "not_started",
+      "expect_ext_kind": "unsupported_metadata"
+    },
+    {
+      "id": "relay-local-budget-ceiling",
+      "seed_key": "src/a.txt",
+      "seed_utf8": "0123456789",
+      "source_key": "src/a.txt",
+      "destination_key": "dst/never.txt",
+      "precondition": {
+        "mode": "none"
+      },
+      "metadata_policy": "none",
+      "max_payload_bytes": 9,
+      "buffer_bytes": 4,
+      "ok": false,
+      "expect_failure_kind": "admission",
+      "expect_commit": "not_started",
+      "expect_ext_kind": "length_limit"
+    },
+    {
+      "id": "relay-local-empty-destination",
+      "seed_key": "src/a.txt",
+      "seed_utf8": "alpha",
+      "source_key": "src/a.txt",
+      "destination_key": "",
+      "precondition": {
+        "mode": "none"
+      },
+      "metadata_policy": "none",
+      "max_payload_bytes": 64,
+      "buffer_bytes": 4,
+      "ok": false,
+      "expect_failure_kind": "invalid_request",
+      "expect_commit": "not_started"
+    }
+  ],
+  "line_cases": [
+    {
+      "id": "lines-head-mixed",
+      "op": "head",
+      "key": "sample.txt",
+      "payload_hex": "616c7068610a626574610d0a67616d6d610d64656c7461",
+      "n": 2,
+      "probe_size": 32768,
+      "force_stream": false,
+      "ok": true,
+      "expect_lines": [
+        "alpha",
+        "beta"
+      ],
+      "expect_ending": "mixed",
+      "expect_strategy": "forward_stream"
+    },
+    {
+      "id": "lines-tail-backward",
+      "op": "tail",
+      "key": "sample.txt",
+      "payload_hex": "616c7068610a626574610d0a67616d6d610d64656c7461",
+      "n": 2,
+      "probe_size": 32768,
+      "force_stream": false,
+      "ok": true,
+      "expect_lines": [
+        "gamma",
+        "delta"
+      ],
+      "expect_ending": "cr",
+      "expect_strategy": "range_backward"
+    },
+    {
+      "id": "lines-count-logical",
+      "op": "count",
+      "key": "sample.txt",
+      "payload_hex": "616c7068610a626574610d0a67616d6d610d64656c7461",
+      "n": 1,
+      "probe_size": 32768,
+      "force_stream": false,
+      "ok": true,
+      "expect_count": 4
+    },
+    {
+      "id": "lines-crlf-split-probe",
+      "op": "head",
+      "key": "crlf.txt",
+      "payload_hex": "313233340d0a353637380d0a",
+      "n": 2,
+      "probe_size": 5,
+      "force_stream": false,
+      "ok": true,
+      "expect_lines": [
+        "1234",
+        "5678"
+      ],
+      "expect_ending": "cr_lf",
+      "expect_strategy": "forward_stream"
+    },
+    {
+      "id": "lines-binary-nul-rejected",
+      "op": "head",
+      "key": "bin.dat",
+      "payload_hex": "68656c6c6f00776f726c640a",
+      "n": 1,
+      "probe_size": 32768,
+      "force_stream": false,
+      "ok": false,
+      "expect_err_kind": "inspection",
+      "expect_inspection_kind": "encoding_rejected"
+    },
+    {
+      "id": "lines-compressed-rejected",
+      "op": "tail",
+      "key": "archive.gz",
+      "payload_hex": "6f6e650a74776f0a",
+      "n": 1,
+      "probe_size": 32768,
+      "force_stream": false,
+      "ok": false,
+      "expect_err_kind": "inspection",
+      "expect_inspection_kind": "encoding_rejected"
+    },
+    {
+      "id": "lines-mid-range",
+      "op": "mid",
+      "key": "sample.txt",
+      "payload_hex": "616c7068610a626574610a67616d6d610a64656c74610a",
+      "n": 1,
+      "probe_size": 32768,
+      "force_stream": false,
+      "ok": true,
+      "expect_lines": [
+        "delta"
+      ],
+      "expect_ending": "lf",
+      "expect_strategy": "range_midpoint"
+    },
+    {
+      "id": "lines-preview-prefix",
+      "op": "preview",
+      "key": "sample.txt",
+      "payload_hex": "616c7068610a62657461",
+      "n": 5,
+      "probe_size": 32768,
+      "force_stream": false,
+      "ok": true,
+      "expect_lines": [
+        "alpha"
+      ]
+    },
+    {
+      "id": "lines-compressed-uppercase-rejected",
+      "op": "tail",
+      "key": "ARCHIVE.GZ",
+      "payload_hex": "6f6e650a74776f0a",
+      "n": 1,
+      "probe_size": 32768,
+      "force_stream": false,
+      "ok": false,
+      "expect_err_kind": "inspection",
+      "expect_inspection_kind": "encoding_rejected"
+    },
+    {
+      "id": "lines-local-unguarded-refused",
+      "provider": "local",
+      "op": "head",
+      "key": "plain.txt",
+      "payload_hex": "616c7068610a",
+      "n": 1,
+      "probe_size": 32768,
+      "force_stream": false,
+      "ok": false,
+      "expect_err_kind": "unsupported_capability"
+    }
+  ]
+}
