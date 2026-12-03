@@ -92,4 +92,37 @@ func TestWindowsRootPathSanitizationAndNonInheritableHandles(t *testing.T) {
 	if _, err := windows.GetFileAttributes(p); err == nil {
 		t.Fatalf("expected aborted staging entry %q deleted", tempName)
 	}
+
+	if gotOff := unsafe.Offsetof(fileRenameInfo{}.FileName); gotOff != 20 {
+		t.Fatalf("fileRenameInfo.FileName offset = %d, want 20", gotOff)
+	}
+	if gotSz := unsafe.Sizeof(fileRenameInfo{}); gotSz != 24 {
+		t.Fatalf("sizeof(fileRenameInfo) = %d, want 24", gotSz)
+	}
+
+	pubStaged, stErr := root.CreateStagedPut("branch/published.bin", storage.OpPut)
+	if stErr != nil {
+		t.Fatal(stErr)
+	}
+	if _, err := pubStaged.File().Write([]byte("committed")); err != nil {
+		pubStaged.CleanupNow()
+		t.Fatal(err)
+	}
+	if syncErr := pubStaged.SyncTemp("branch/published.bin", storage.OpPut); syncErr != nil {
+		pubStaged.CleanupNow()
+		t.Fatal(syncErr)
+	}
+	commit, pubErr := pubStaged.Publish("branch/published.bin", true, storage.OpPut)
+	pubStaged.CleanupNow()
+	if pubErr != nil || commit != storage.CommitCommitted {
+		t.Fatalf("Publish failed: commit=%v err=%v", commit, pubErr)
+	}
+	rf, meta, readErr := root.OpenRead("branch/published.bin", storage.OpGet)
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
+	_ = rf.Close()
+	if meta.Size != 9 {
+		t.Fatalf("published size = %d, want 9", meta.Size)
+	}
 }

@@ -137,17 +137,19 @@ type winFileDispositionInfoStruct struct {
 // 104: FileName ([1]uint16)
 const fileIdBothDirInfoNameOffset = 104
 
-// FILE_RENAME_INFO header layout on 64-bit Windows (20 bytes before FileName[0], 8-byte aligned):
+// FILE_RENAME_INFO layout on 64-bit Windows (sizeof = 24, FileName at offset 20):
 //
 //	 0: Flags / ReplaceIfExists (uint32; padding to 8)
 //	 8: RootDirectory (uintptr)
 //	16: FileNameLength (uint32)
-//	20: FileName ([...]uint16)
-type fileRenameInfoHeader struct {
+//	20: FileName ([1]uint16; 2-byte trailing pad to 24)
+type fileRenameInfo struct {
 	Flags          uint32
 	_              uint32
 	RootDirectory  windows.Handle
 	FileNameLength uint32
+	FileName       [1]uint16
+	_              uint16
 }
 
 // Root retains an opened, reparse-verified directory handle and os.Root handle.
@@ -950,32 +952,29 @@ func (s *StagedPut) CleanupNow() {
 
 func setRenameInfo(fileHandle, parentHandle windows.Handle, wideLeaf []uint16, replaceIfExists, useEx bool) syscall.Errno {
 	nameBytes := len(wideLeaf) * 2
-	hdrSize := int(unsafe.Sizeof(fileRenameInfoHeader{}))
-	totalBytes := hdrSize + nameBytes
-	if nameBytes < 0 || totalBytes < hdrSize || uint64(nameBytes) > math.MaxUint32 || uint64(totalBytes) > math.MaxUint32 {
+	nameOffset := int(unsafe.Offsetof(fileRenameInfo{}.FileName))
+	structSize := int(unsafe.Sizeof(fileRenameInfo{}))
+	totalBytes := structSize + nameBytes
+	if nameBytes <= 0 || totalBytes < structSize || uint64(nameBytes) > math.MaxUint32 || uint64(totalBytes) > math.MaxUint32 {
 		return windows.ERROR_INVALID_PARAMETER
 	}
 	wordCount := (totalBytes + 7) / 8
 	backing := make([]uint64, max(wordCount, 4))
 	raw := unsafe.Slice((*byte)(unsafe.Pointer(&backing[0])), len(backing)*8)
-	hdr := (*fileRenameInfoHeader)(unsafe.Pointer(&backing[0]))
+	hdr := (*fileRenameInfo)(unsafe.Pointer(&backing[0]))
 	if useEx {
 		if replaceIfExists {
 			hdr.Flags = fileRenameFlagReplaceIfExists | fileRenameFlagPosixSemantics
 		} else {
 			hdr.Flags = fileRenameFlagPosixSemantics
 		}
-	} else {
-		if replaceIfExists {
-			hdr.Flags = 1
-		} else {
-			hdr.Flags = 0
-		}
+	} else if replaceIfExists {
+		raw[0] = 1
 	}
 	hdr.RootDirectory = parentHandle
 	hdr.FileNameLength = uint32(nameBytes)
 	for i, w := range wideLeaf {
-		binary.LittleEndian.PutUint16(raw[hdrSize+i*2:hdrSize+i*2+2], w)
+		binary.LittleEndian.PutUint16(raw[nameOffset+i*2:nameOffset+i*2+2], w)
 	}
 	class := ntClassFileRenameInformation
 	if useEx {

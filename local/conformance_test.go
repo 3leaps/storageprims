@@ -159,30 +159,32 @@ func TestLocalConformanceVectors(t *testing.T) {
 	}
 
 	for _, sc := range doc.Scenarios {
-		fx := t.TempDir()
-		for _, d := range sc.PlantDirs {
-			if err := os.MkdirAll(filepath.Join(fx, filepath.FromSlash(d)), 0o755); err != nil {
+		func() {
+			fx := t.TempDir()
+			for _, d := range sc.PlantDirs {
+				if err := os.MkdirAll(filepath.Join(fx, filepath.FromSlash(d)), 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			for rel, content := range sc.PlantFiles {
+				full := filepath.Join(fx, filepath.FromSlash(rel))
+				if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(full, []byte(content), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			prov, err := local.New(fx)
+			if err != nil {
 				t.Fatal(err)
 			}
-		}
-		for rel, content := range sc.PlantFiles {
-			full := filepath.Join(fx, filepath.FromSlash(rel))
-			if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.WriteFile(full, []byte(content), 0o644); err != nil {
-				t.Fatal(err)
-			}
-		}
-		prov, err := local.New(fx)
-		if err != nil {
-			t.Fatal(err)
-		}
+			defer func() { _ = prov.Close() }()
 
-		for stepIdx, st := range sc.Steps {
-			runScenarioStep(t, ctx, prov, sc.ID, stepIdx, st, emit)
-		}
-		_ = prov.Close()
+			for stepIdx, st := range sc.Steps {
+				runScenarioStep(t, ctx, prov, sc.ID, stepIdx, st, emit)
+			}
+		}()
 	}
 
 	if outPath := os.Getenv("STORAGEPRIMS_CONFORMANCE_OUT"); outPath != "" {
