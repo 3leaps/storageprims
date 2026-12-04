@@ -1719,6 +1719,7 @@ dependencies = [
  "aws-sdk-s3",
  "bytes",
  "serde",
+ "serde_json",
  "storageprims-core",
  "storageprims-local",
  "storageprims-s3",
@@ -1740,6 +1741,8 @@ dependencies = [
  "bytes",
  "http-body 1.1.0",
  "percent-encoding",
+ "serde",
+ "serde_json",
  "storageprims-core",
  "tokio",
 ]

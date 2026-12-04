@@ -331,7 +331,7 @@ crosscheck: ## Verify Rust, Go, and listing-oracle conformance agreement
 api-scan: ## Verify exported Go and Rust API isolation
 	@./scripts/api-scan.sh
 
-test-integration-s3: ## Run S3 LocalStack integration tests
+test-integration-s3: ## Run S3 LocalStack integration tests (Rust and Go)
 	@echo "Running S3 integration tests against LocalStack..."
 	@if ! cargo nextest --version >/dev/null 2>&1; then \
 		echo "[!!] cargo-nextest not found (run 'make bootstrap' or 'cargo install cargo-nextest --locked --version $(NEXTEST_VERSION)')"; \
@@ -340,9 +340,10 @@ test-integration-s3: ## Run S3 LocalStack integration tests
 	AWS_REQUEST_CHECKSUM_CALCULATION=when_required \
 	AWS_RESPONSE_CHECKSUM_VALIDATION=when_required \
 	$(CARGO) nextest run -p storageprims-s3 --features integration --test integration_s3
+	$(GOENV) $(GO) test -mod=readonly -tags=integration -count=1 -run '^TestIntegrationS3' ./s3
 	@echo "[ok] S3 integration tests passed"
 
-test-integration-ops: ## Run ops relay LocalStack integration tests
+test-integration-ops: ## Run ops relay LocalStack integration tests (Rust and Go)
 	@echo "Running ops relay integration tests against LocalStack..."
 	@if ! cargo nextest --version >/dev/null 2>&1; then \
 		echo "[!!] cargo-nextest not found (run 'make bootstrap' or 'cargo install cargo-nextest --locked --version $(NEXTEST_VERSION)')"; \
@@ -351,6 +352,7 @@ test-integration-ops: ## Run ops relay LocalStack integration tests
 	AWS_REQUEST_CHECKSUM_CALCULATION=when_required \
 	AWS_RESPONSE_CHECKSUM_VALIDATION=when_required \
 	$(CARGO) nextest run -p storageprims-ops --features integration --test integration_relay
+	$(GOENV) $(GO) test -mod=readonly -tags=integration -count=1 -run '^TestIntegrationRelay' ./s3
 	@echo "[ok] Ops relay integration tests passed"
 
 test-integration-ffi: ## Run FFI LocalStack integration tests
@@ -361,7 +363,7 @@ test-integration-ffi: ## Run FFI LocalStack integration tests
 fmt: ## Format code (cargo fmt + gofmt + goneat format)
 	@echo "Formatting Rust and Go..."
 	$(CARGO) fmt --all
-	gofmt -w storage local internal
+	gofmt -w storage local s3 ops internal
 	@if command -v goneat >/dev/null 2>&1; then \
 		echo "Formatting markdown, YAML, JSON..."; \
 		goneat format --quiet; \
@@ -373,7 +375,7 @@ fmt: ## Format code (cargo fmt + gofmt + goneat format)
 fmt-check: ## Check formatting without modifying
 	@echo "Checking Rust and Go formatting..."
 	$(CARGO) fmt --all -- --check
-	@out="$$(gofmt -l storage local internal)"; if [ -n "$$out" ]; then echo "gofmt: $$out"; exit 1; fi
+	@out="$$(gofmt -l storage local s3 ops internal)"; if [ -n "$$out" ]; then echo "gofmt: $$out"; exit 1; fi
 	@if command -v goneat >/dev/null 2>&1; then \
 		echo "Checking markdown, YAML, JSON formatting (goneat assess format)..."; \
 		if goneat assess --categories format --check --fail-on $(GONEAT_FORMAT_FAIL_ON) --ci-summary --log-level warn --output /dev/null; then \
@@ -394,7 +396,7 @@ lint: ## Run linting (cargo clippy + go vet + api-scan + goneat lint)
 	@./scripts/api-scan.sh
 	@if command -v goneat >/dev/null 2>&1; then \
 		echo "Linting Go, YAML, shell, workflows, and security..."; \
-		goneat assess --categories lint --package-mode --fail-on medium --ci-summary --log-level warn --output /dev/null; \
+		goneat assess --categories lint --package-mode --fail-on medium --ci-summary --log-level warn --output /dev/null && \
 		goneat assess --check --categories security --fail-on high --ci-summary --log-level warn --output /dev/null; \
 	else \
 		echo "[!!] goneat not found — skipping non-Rust linting (run 'make bootstrap')"; \

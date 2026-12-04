@@ -1577,9 +1577,10 @@ fn strip_utf8_bom(bytes: &[u8]) -> &[u8] {
 }
 
 fn is_compressed_key(key: &str) -> bool {
+    let lower = key.to_ascii_lowercase();
     [".gz", ".zst", ".bz2", ".xz", ".lz4", ".br"]
         .iter()
-        .any(|suffix| key.ends_with(suffix))
+        .any(|suffix| lower.ends_with(suffix))
 }
 
 #[cfg(test)]

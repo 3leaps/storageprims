@@ -118,7 +118,7 @@ impl S3Provider {
         if uri.provider != ProviderKind::S3 {
             return Err(StorageError::InvalidArgument {
                 operation: Some(StorageOperation::ConfigureProvider),
-                argument: uri.raw.clone(),
+                argument: sanitize_endpoint(&uri.raw),
                 reason: "expected an s3:// URI".to_string(),
             });
         }
@@ -126,10 +126,11 @@ impl S3Provider {
         let bucket = uri
             .container
             .clone()
-            .or_else(|| config.target.container.clone())
+            .filter(|c| !c.is_empty())
+            .or_else(|| config.target.container.clone().filter(|c| !c.is_empty()))
             .ok_or_else(|| StorageError::InvalidArgument {
                 operation: Some(StorageOperation::ConfigureProvider),
-                argument: uri.raw.clone(),
+                argument: sanitize_endpoint(&uri.raw),
                 reason: "S3 provider requires a bucket/container".to_string(),
             })?;
 
@@ -147,16 +148,16 @@ impl S3Provider {
             });
         }
 
-        let bucket =
-            config
-                .target
-                .container
-                .clone()
-                .ok_or_else(|| StorageError::InvalidArgument {
-                    operation: Some(StorageOperation::ConfigureProvider),
-                    argument: "target.container".to_string(),
-                    reason: "S3 provider requires a bucket/container".to_string(),
-                })?;
+        let bucket = config
+            .target
+            .container
+            .clone()
+            .filter(|c| !c.is_empty())
+            .ok_or_else(|| StorageError::InvalidArgument {
+                operation: Some(StorageOperation::ConfigureProvider),
+                argument: "target.container".to_string(),
+                reason: "S3 provider requires a bucket/container".to_string(),
+            })?;
         let root_prefix = normalize_prefix(config.target.root_prefix.clone());
 
         Self::from_parts(bucket, root_prefix, config).await
@@ -373,6 +374,7 @@ impl StorageProvider for S3Provider {
             let prefix =
                 resolve_list_prefix(self.root_prefix.as_deref(), options.prefix.as_deref())?;
             let max_keys = normalize_max_keys(options.max_keys)?;
+            let has_continuation = options.continuation_token.is_some();
             let response = self
                 .client
                 .list_objects_v2()
@@ -383,6 +385,23 @@ impl StorageProvider for S3Provider {
                 .send()
                 .await
                 .map_err(|error| {
+                    if has_continuation
+                        && error
+                            .as_service_error()
+                            .and_then(ProvideErrorMetadata::code)
+                            .is_some_and(|code| {
+                                matches!(
+                                    code,
+                                    "InvalidArgument" | "InvalidRequest" | "InvalidToken"
+                                )
+                            })
+                    {
+                        return StorageError::InvalidArgument {
+                            operation: Some(StorageOperation::List),
+                            argument: "continuation_token".to_string(),
+                            reason: "provider rejected the continuation token".to_string(),
+                        };
+                    }
                     map_sdk_error(
                         ProviderKind::S3,
                         StorageOperation::List,
@@ -703,7 +722,14 @@ impl DelimiterListingProvider for S3Provider {
                 .set_max_keys(max_keys)
                 .send()
                 .await
-                .map_err(|error| map_delimiter_list_error(error, has_continuation))?;
+                .map_err(|error| {
+                    map_delimiter_list_error(
+                        error,
+                        has_continuation,
+                        request.prefix.as_deref(),
+                        &self.bucket,
+                    )
+                })?;
 
             let is_truncated = response.is_truncated().ok_or_else(|| {
                 invalid_delimiter_page("S3 returned a delimiter page without a truncation flag")
@@ -1586,12 +1612,24 @@ impl S3Provider {
 }
 
 fn validate_credential_source(credentials: &CredentialSource) -> Result<()> {
-    if matches!(credentials, CredentialSource::CredentialsFile { .. }) {
-        return Err(StorageError::InvalidArgument {
-            operation: Some(StorageOperation::ConfigureProvider),
-            argument: "credentials.mode".to_string(),
-            reason: "credential-file mode is not supported by the S3 provider".to_string(),
-        });
+    match credentials {
+        CredentialSource::CredentialsFile { .. } => {
+            return Err(StorageError::InvalidArgument {
+                operation: Some(StorageOperation::ConfigureProvider),
+                argument: "credentials.mode".to_string(),
+                reason: "credential-file mode is not supported by the S3 provider".to_string(),
+            });
+        }
+        CredentialSource::Profile { name }
+            if name.trim().is_empty() || name.bytes().any(|b| b <= 0x1f || b == 0x7f) =>
+        {
+            return Err(StorageError::InvalidArgument {
+                operation: Some(StorageOperation::ConfigureProvider),
+                argument: "credentials.name".to_string(),
+                reason: "profile name must be non-empty and free of control characters".to_string(),
+            });
+        }
+        _ => {}
     }
     Ok(())
 }
@@ -1910,7 +1948,7 @@ fn apply_get_selector(
 
 fn observed_native_version(version: Option<&str>) -> Option<String> {
     version
-        .filter(|value| *value != "null")
+        .filter(|value| !value.eq_ignore_ascii_case("null"))
         .map(ToString::to_string)
 }
 
@@ -2208,7 +2246,8 @@ where
                 reason: "requested range is outside the object".to_string(),
             };
         }
-        if status == 403 {
+        let code = context.err().code().unwrap_or_default();
+        if status == 403 && (code.is_empty() || code == "AccessDenied") {
             return StorageError::AccessDenied {
                 provider: ProviderKind::S3,
                 operation,
@@ -2216,7 +2255,7 @@ where
                 detail: "access denied".to_string(),
             };
         }
-        match context.err().code().unwrap_or_default() {
+        match code {
             "PreconditionFailed" if matches!(selector, SourceSelector::ValidatorMatch { .. }) => {
                 return StorageError::Conflict {
                     provider: ProviderKind::S3,
@@ -2487,6 +2526,12 @@ where
 
     match error {
         SdkError::ServiceError(context) => {
+            let status = context.raw().status().as_u16();
+            let delete_marker = context
+                .raw()
+                .headers()
+                .get("x-amz-delete-marker")
+                .is_some_and(|value| value.eq_ignore_ascii_case("true"));
             let retry_after = context
                 .raw()
                 .headers()
@@ -2494,12 +2539,25 @@ where
                 .and_then(parse_retry_after_value);
             let err = context.into_err();
             let code = err.code().unwrap_or_default();
+            if operation == StorageOperation::ObserveSource && status == 405 && delete_marker {
+                return selected_not_found(operation, target.unwrap_or_default());
+            }
             match code {
-                "NoSuchKey" | "NotFound" => StorageError::NotFound {
-                    provider,
-                    operation,
-                    path: target.unwrap_or_default().to_string(),
-                },
+                "NoSuchKey" | "NotFound" => {
+                    if operation == StorageOperation::Probe {
+                        StorageError::ContainerNotFound {
+                            provider,
+                            operation,
+                            container: container.unwrap_or_default().to_string(),
+                        }
+                    } else {
+                        StorageError::NotFound {
+                            provider,
+                            operation,
+                            path: target.unwrap_or_default().to_string(),
+                        }
+                    }
+                }
                 "NoSuchBucket" => StorageError::ContainerNotFound {
                     provider,
                     operation,
@@ -2533,6 +2591,45 @@ where
                     operation: Some(operation),
                     argument: target.unwrap_or_default().to_string(),
                     reason: code.to_string(),
+                },
+                "" | "UnknownError" | "BadRequest" | "Unauthorized" | "Forbidden"
+                | "TooManyRequests" => match status {
+                    404 => {
+                        if operation == StorageOperation::Probe {
+                            StorageError::ContainerNotFound {
+                                provider,
+                                operation,
+                                container: container.unwrap_or_default().to_string(),
+                            }
+                        } else {
+                            StorageError::NotFound {
+                                provider,
+                                operation,
+                                path: target.unwrap_or_default().to_string(),
+                            }
+                        }
+                    }
+                    403 => StorageError::AccessDenied {
+                        provider,
+                        operation,
+                        target: target.map(ToString::to_string),
+                        detail: "access denied".to_string(),
+                    },
+                    401 => StorageError::InvalidCredentials {
+                        provider,
+                        detail: "unauthorized".to_string(),
+                    },
+                    429 => StorageError::Throttled {
+                        provider,
+                        operation,
+                        retry_after,
+                    },
+                    _ => StorageError::Other {
+                        provider: Some(provider),
+                        operation: Some(operation),
+                        detail: "S3 request failed".to_string(),
+                        source: None,
+                    },
                 },
                 _ => StorageError::Other {
                     provider: Some(provider),
@@ -2731,6 +2828,8 @@ where
 fn map_delimiter_list_error<E>(
     error: aws_sdk_s3::error::SdkError<E>,
     has_continuation: bool,
+    target: Option<&str>,
+    bucket: &str,
 ) -> StorageError
 where
     E: std::error::Error + ProvideErrorMetadata + Send + Sync + 'static,
@@ -2750,7 +2849,13 @@ where
         };
     }
 
-    map_sdk_error(ProviderKind::S3, StorageOperation::List, None, None, error)
+    map_sdk_error(
+        ProviderKind::S3,
+        StorageOperation::List,
+        target,
+        Some(bucket),
+        error,
+    )
 }
 
 fn parse_retry_after_value(value: &str) -> Option<Duration> {

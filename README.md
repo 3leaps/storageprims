@@ -3,8 +3,8 @@
 [![License: MIT OR Apache-2.0](https://img.shields.io/badge/License-MIT%20OR%20Apache--2.0-blue.svg)](LICENSE-MIT)
 [![Rust: 1.94.1](https://img.shields.io/badge/Rust-1.94.1-orange.svg)](https://www.rust-lang.org)
 
-**Provider-neutral Rust storage primitives with S3 and local filesystem
-providers and a Unix/POSIX C ABI.**
+**Provider-neutral Rust and pure-Go storage primitives with S3 and local
+filesystem providers and a Unix/POSIX C ABI.**
 
 ## The Problem
 
@@ -32,23 +32,23 @@ Part of the **3leaps prims family**:
 
 ## Implementation Status
 
-| Surface                                                         | Status                                       |
-| --------------------------------------------------------------- | -------------------------------------------- |
-| Core contracts (`storageprims-core`, Go `storage/`)             | Implemented (Rust and Go)                    |
-| AWS S3 and S3-compatible provider                               | Implemented (Rust; Go planned)               |
-| Local filesystem provider (`storageprims-local`, Go `local/`)   | Implemented (Rust and Go)                    |
-| Bounded single-object relay between providers                   | Implemented (Rust; Go planned)               |
-| List, head, get, range get, put, delete, and S3-native copy     | Implemented                                  |
-| Provider-enforced conditional put                               | Implemented                                  |
-| Root-prefix containment for listing and object operations       | Implemented                                  |
-| C ABI control JSON and descriptor/pipe streaming                | Implemented on Unix/POSIX                    |
-| Portable Rust crates and pure-Go packages on Windows            | Implemented and native-tested                |
-| Windows C ABI                                                   | Planned                                      |
-| Pure-Go twin (`github.com/3leaps/storageprims`, no `cgo`)       | Bootstrapping (`storage/`, `local/` in tree) |
-| TypeScript (`@3leaps/storageprims`) and Python (`storageprims`) | Planned                                      |
-| GCS, Azure Blob, and CLI crates                                 | Planned                                      |
-| Multipart upload                                                | Planned                                      |
-| Delimiter/common-prefix listing (S3 and local)                  | Implemented (Rust S3/local and Go local)     |
+| Surface                                                         | Status                                                   |
+| --------------------------------------------------------------- | -------------------------------------------------------- |
+| Core contracts (`storageprims-core`, Go `storage/`)             | Implemented (Rust and Go)                                |
+| AWS S3 and S3-compatible provider (`storageprims-s3`, Go `s3/`) | Implemented (Rust and Go)                                |
+| Local filesystem provider (`storageprims-local`, Go `local/`)   | Implemented (Rust and Go)                                |
+| Bounded relay and line helpers (`storageprims-ops`, Go `ops/`)  | Implemented (Rust and Go)                                |
+| List, head, get, range get, put, delete, and S3-native copy     | Implemented                                              |
+| Provider-enforced conditional put                               | Implemented                                              |
+| Root-prefix containment for listing and object operations       | Implemented                                              |
+| C ABI control JSON and descriptor/pipe streaming                | Implemented on Unix/POSIX                                |
+| Portable Rust crates and pure-Go packages on Windows            | Implemented and native-tested                            |
+| Windows C ABI                                                   | Planned                                                  |
+| Pure-Go twin (`github.com/3leaps/storageprims`, no `cgo`)       | Bootstrapping (`storage/`, `local/`, `s3/`, `ops/` live) |
+| TypeScript (`@3leaps/storageprims`) and Python (`storageprims`) | Planned                                                  |
+| GCS, Azure Blob, and CLI crates                                 | Planned                                                  |
+| Multipart upload                                                | Planned                                                  |
+| Delimiter/common-prefix listing (S3 and local)                  | Implemented (Rust and Go)                                |
 
 ### Language Commitment (Profile B)
 
@@ -62,8 +62,8 @@ and `make crosscheck`:
 - **Rust (`shipped`):** `storageprims-core`, `storageprims-local`,
   `storageprims-s3`, and `storageprims-ops` on crates.io.
 - **Go (`planned`):** in-tree pure-Go twin (`CGO_ENABLED=0`) under root
-  `module github.com/3leaps/storageprims` (`storage/` and `local/` implemented;
-  `s3/` and `ops/` planned before `profile_status` locks).
+  `module github.com/3leaps/storageprims` (`storage/`, `local/`, `s3/`, and
+  `ops/` implemented; locks alongside the next tagged release).
 - **TypeScript (`planned`):** reserved as `@3leaps/storageprims` on npm, bound to
   the Rust tree via `napi-rs`.
 - **Python (`planned`):** intended distribution `storageprims` on PyPI, bound to
@@ -133,7 +133,9 @@ crates/storageprims-core     Rust core traits, optional capabilities, errors, UR
         └── storageprims-ops     Cross-provider relay and line operations (Rust)
 storage/                     Pure-Go core contracts, errors, URIs, operation control
         │
-        └── local/               Rooted local filesystem provider (pure Go, CGO_ENABLED=0)
+        ├── s3/                  AWS S3 and S3-compatible provider (pure Go, CGO_ENABLED=0)
+        ├── local/               Rooted local filesystem provider (pure Go, CGO_ENABLED=0)
+        └── ops/                 Cross-provider relay and line operations (pure Go, CGO_ENABLED=0)
 conformance/                 Shared language-neutral conformance vectors
 ffi/storageprims-ffi          Unix/POSIX C ABI and runtime (S3)
 ```
